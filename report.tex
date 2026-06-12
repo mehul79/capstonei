@@ -1,0 +1,437 @@
+\documentclass[12pt, a4paper]{article}
+
+% Packages for formatting
+\usepackage[top=1in, bottom=1in, right=1in, left=1.5in]{geometry}
+\usepackage{newtxtext,newtxmath} % Times New Roman Font
+\usepackage{setspace} % For line spacing
+\usepackage{titlesec} % For heading sizes
+\usepackage{fancyhdr} % For page numbering
+\usepackage{lastpage} % To get the total number of pages
+\usepackage{graphicx} % For images/logos
+\usepackage{caption} % For caption formatting
+\usepackage{tabularx} % For tables
+\usepackage{array}    % For table column formatting
+\usepackage{booktabs} % For better tables
+\usepackage{enumitem} % For list formatting
+\usepackage{parskip}  % Space between paragraphs instead of indent
+\usepackage{hyperref} % For hyperlinks in references
+\usepackage{svg}
+
+% Formatting settings
+\onehalfspacing % 1.5 Line Spacing throughout
+
+% Page Numbering setup: Bottom center of page in the format: Page X of N
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\cfoot{Page \thepage\ of \pageref{LastPage}}
+
+% Heading size setup
+\titleformat{\section}{\normalfont\fontsize{16}{19}\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\fontsize{14}{17}\bfseries}{\thesubsection}{1em}{}
+
+% Caption settings
+\captionsetup{font=footnotesize}
+\captionsetup[table]{position=top}
+
+
+% Remove paragraph indentation, add spacing
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\begin{document}
+
+% ---------------------------------------------------------------
+% TITLE PAGE
+% ---------------------------------------------------------------
+\begin{titlepage}
+    \centering
+    \vspace*{1cm}
+
+    {\fontsize{16}{19}\bfseries OPTIMIZING RECURSIVE LANGUAGE MODELS\\
+    FOR COMPUTATIONAL EFFICIENCY \par}
+    \vspace{1.5cm}
+
+    {\fontsize{14}{17}\bfseries Capstone Project Proposal \par}
+    \vspace{1.5cm}
+
+    Submitted by:\par
+    \vspace{0.5cm}
+    \textbf{(102316049) Samaksh Singh}\\
+    \textbf{(102316063) Sarthak Bansal}\\
+    \textbf{(102316082) Mehul Gupta}\\
+    \textbf{(102316066) Vinesh Sharda}\par
+    \vspace{0.5cm}
+    BE Third Year -- COE / CSE\par
+    CPG No. 224\par
+
+    \vspace{1.5cm}
+    Under the Mentorship of\par
+    \vspace{0.5cm}
+    \textbf{Dr. Manisha Malik}\par
+    Assistant Professor\par
+    \vspace{0.5cm}
+    \textbf{Dr. Jaspinder Kaur}\par
+    Assistant Professor\par
+
+    \vfill
+
+    \textbf{Computer Science and Engineering Department}\par
+    \textbf{Thapar Institute of Engineering and Technology, Patiala}\par
+    \vspace{0.5cm}
+    \textbf{March 2026}\par
+\end{titlepage}
+
+% ---------------------------------------------------------------
+% TABLE OF CONTENTS
+% ---------------------------------------------------------------
+\newpage
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------
+% MENTOR CONSENT FORM
+% ---------------------------------------------------------------
+\section*{Mentor Consent Form}
+\phantomsection
+\addcontentsline{toc}{section}{Mentor Consent Form}
+
+I hereby agree to be the mentor of the following Capstone Project Team:
+\vspace{0.5cm}
+
+\noindent \textbf{Project Title:} Optimizing Recursive Language Models for Computational Efficiency
+\vspace{0.5cm}
+
+\begin{table}[h]
+    \centering
+    \begin{tabularx}{\textwidth}{|c|X|c|}
+        \hline
+        \textbf{Roll No} & \textbf{Name} & \textbf{Signatures} \\ \hline
+        102316049 & Samaksh Singh  & \\ \hline
+        102316063 & Sarthak Bansal & \\ \hline
+        102316082 & Mehul Gupta    & \\ \hline
+        102316066 & Vinesh Sharda  & \\ \hline
+    \end{tabularx}
+\end{table}
+\vspace{1cm}
+
+\noindent NAME of Mentor: \rule{7cm}{0.4pt} \par
+\vspace{0.5cm}
+\noindent SIGNATURE of Mentor: \rule{6.3cm}{0.4pt} \par
+\vspace{1cm}
+
+\noindent NAME of Co-Mentor (if any): \rule{5.5cm}{0.4pt} \par
+\vspace{0.5cm}
+\noindent SIGNATURE of Co-Mentor: \rule{5.4cm}{0.4pt} \par
+
+\newpage
+
+% ---------------------------------------------------------------
+% 1. PROJECT OVERVIEW
+% ---------------------------------------------------------------
+\section{Project Overview}
+
+Recursive Language Models (RLMs) are a novel inference paradigm introduced by Zhang and Khattab (2025) at MIT. Unlike standard large language models (LLMs), which process an entire input context in a single forward pass, an RLM wraps a language model in a lightweight scaffold that allows it to call itself, or a smaller sub-model, through a Python REPL (Read-Evaluate-Print Loop) environment. The input context is not fed directly to the model; instead, it is stored as a variable in the REPL. The root model receives only the user query and can interact with this context programmatically by peeking at sections, applying regular expressions, chunking it, and spawning recursive sub-calls over individual chunks. No single model call ever processes the full unbounded context, which provides the effective illusion of an infinite context window.
+
+The core motivation for RLMs is addressing \textit{context rot}, the well-documented degradation of a model's recall and reasoning accuracy as context length grows. Even within a model's advertised token limit, performance on dense information retrieval tasks falls measurably as context length increases. RLMs sidestep this problem by design: the root model's context window stays lean, growing only with the query and the truncated outputs of its sub-calls. Results show that an RLM built on GPT-5-mini can outperform full GPT-5 by over 100\% on challenging long-context benchmarks while maintaining comparable API cost, and can handle contexts exceeding 10 million tokens on realistic retrieval tasks without performance collapse.
+
+Despite these results, the RLM framework as proposed is explicitly unoptimized for efficiency. Recursive sub-calls are synchronous and blocking, prefix caching is not utilized, and there are no mechanisms to prune unnecessary sub-calls, making query latency unpredictable and potentially high. This capstone project targets this efficiency gap by designing and evaluating caching and pruning strategies within the RLM architecture, and measuring their impact on latency and token cost against a standard Retrieval-Augmented Generation (RAG) baseline. A Legal Question Answering system will serve as the domain-specific testbed, chosen because legal documents such as contracts and statutes are long, information-dense, and require precisely the multi-hop reasoning at which RLMs excel.
+
+\newpage
+
+% ---------------------------------------------------------------
+% 2. PROBLEM STATEMENT
+% ---------------------------------------------------------------
+\section{Problem Statement}
+
+Large Language Models have made remarkable strides in natural language understanding and generation, yet a fundamental limitation continues to hinder their use in long-horizon tasks: context rot. As formally described by Anthropic and studied in the RULER benchmark (Hsieh et al., 2024), context rot refers to the measurable degradation of a model's ability to accurately recall and reason over information as the number of tokens in its context window increases. Research has demonstrated that the effective context length of frontier models is the range within which performance remains reliably high consistently lower than their advertised maximum, often by a factor of two or more. This is not merely an academic concern; it manifests itself visibly in tools such as Claude Code and ChatGPT, where long sessions lead to noticeable degradation in response quality.
+
+Recursive Language Models (RLMs) have been proposed as a principled, inference-time solution to this problem. However, the original implementation, while demonstrating strong benchmark performance, suffers from critical efficiency bottlenecks. All recursive sub-calls are sequential and blocking; prefix caching is not utilized to avoid recomputing attention over shared context prefixes; and there is no mechanism to prune redundant or low-information sub-calls. The result is that query latency can range from seconds to minutes, and cost scales poorly for large contexts, making RLMs impractical for production environments with strict latency or budget constraints.
+
+This project directly addresses the problem of optimizing the RLM inference strategy for computational efficiency without sacrificing the accuracy advantages RLMs hold over standard single-pass LLM calls and traditional RAG pipelines. The central research question is: \textit{Can targeted caching and pruning strategies bring RLM operational cost and latency to a level competitive with RAG, while preserving RLMs' superior accuracy on long-context, information-dense reasoning tasks?} The answer to this question has direct implications for the practical deployability of RLMs in real-world, cost-sensitive applications.
+
+\newpage
+
+% ---------------------------------------------------------------
+% 3. NEED ANALYSIS
+% ---------------------------------------------------------------
+\section{Need Analysis}
+
+The need for this project arises from two converging trends in LLM deployment. First, the tasks for which LLMs are increasingly used  including legal document analysis, scientific literature review, multi-turn agentic workflows, and deep research are characterized by very long input contexts. Second, despite rapid increases in advertised context window sizes, LLM accuracy on these long-context tasks does not scale proportionally. Context rot remains an open and practically significant problem even for the most capable frontier models.
+
+The RLM framework proposed by Zhang and Khattab (2025) represents one of the most promising research directions to address this. On the OOLONG benchmark, which tests semantic reasoning over contexts of 132,000 to 263,000 tokens, RLM(GPT-5-mini) outperformed full GPT-5 by over 34 points, more than doubling its score at the 132k token level. On the BrowseComp-Plus deep research benchmark, where up to 1,000 documents representing over 10 million tokens are provided as context, the RLM was the only method to maintain near-perfect performance. These results make a compelling case that the RLM paradigm is practically superior, not just theoretically interesting.
+
+However, the original authors explicitly acknowledge their implementation was not optimized for speed and identify this as a significant barrier to real-world adoption. Existing RAG systems, while less accurate, are cost-efficient and production-ready. There is a clear need for an optimized RLM implementation that narrows the cost and latency gap to RAG while preserving accuracy. The legal domain provides a particularly compelling use case: legal documents routinely exceed tens of thousands of tokens and require multi-hop reasoning across distributed clauses, exactly the scenario where RLMs excel and RAG systems fail. An efficient, domain-deployable RLM for legal question answering would have direct commercial relevance and provides a rigorous, measurable testbed for the proposed optimizations.
+
+\newpage
+
+% ---------------------------------------------------------------
+% 4. LITERATURE SURVEY
+% ---------------------------------------------------------------
+\section{Literature Survey}
+
+\subsection{Context Rot and Long-Context Limitations}
+
+Liu et al. (2023) introduced the ``Lost in the Middle'' phenomenon, demonstrating empirically that LLMs underperform when relevant information is located in the middle of a long context. Hsieh et al. (2024) extended this with the RULER benchmark, showing that across all tested models, the effective context length is consistently lower than the advertised maximum, often by half or more. Together, these works establish context rot as a fundamental and measurable failure mode of current LLM architectures.
+
+\subsection{Recursive Language Models}
+
+Zhang and Khattab (2025) proposed RLMs as an inference-time strategy to handle arbitrarily long contexts. The context is stored as a REPL variable; the root model interacts with it programmatically and spawns recursive sub-calls. Evaluation on OOLONG showed RLM(GPT-5-mini) outperforming GPT-5 by over 114\% at 132k tokens and 49\% at 263k tokens. On BrowseComp-Plus, RLMs were the only method maintaining strong performance at 1,000 documents. The authors explicitly identify asynchronous execution, prefix caching, and adaptive pruning as unaddressed optimization opportunities directly motivating this project.
+
+\subsection{Retrieval-Augmented Generation (RAG)}
+
+Lewis et al. (2020) introduced RAG, which pre-selects relevant document chunks using dense or sparse retrieval before passing them to the LLM. RAG is cost-efficient and interpretable but fails on multi-hop questions where evidence is distributed across multiple documents. Zhang et al. (2025) demonstrated that a ReAct agent with BM25 retrieval is outperformed by RLMs as document count increases. This project uses a standard RAG pipeline as the primary accuracy and cost baseline against which optimized RLM performance will be measured.
+
+\subsection{Context Management Approaches}
+
+MemGPT (Packer et al., 2023) introduced tiered memory management for LLMs but operates on a single growing context rather than decomposing recursively. MemWalker (Chen et al., 2023) imposes a tree-like summarization structure, which is fixed and not adaptive to the query. LADDER applied hierarchical decomposition at the problem level, not the context level. RLMs differ from all of these by treating the context as an external object that the model can manipulate through code, offering greater flexibility for information-dense tasks where keyword search and programmatic filtering are more effective than semantic summarization.
+
+\subsection{Inference-Time Optimization and Caching}
+
+Prefix caching (KV cache reuse) is well-established in LLM serving systems such as vLLM and SGLang, allowing shared prompt prefixes to be computed once and reused across requests. Pope et al. (2023) demonstrated substantial throughput improvements from KV caching in large transformers. Leviathan et al. (2023) and Xiao et al. (2023) developed speculative decoding and attention sink methods to reduce inference cost. This project applies and adapts these techniques to the recursive call patterns specific to RLMs, where many sub-calls share a common system prompt and query prefix, making prefix caching particularly impactful.
+
+\subsection{Semantic Caching for LLM Systems}
+Semantic caching extends traditional caching to the application layer by retrieving previously computed responses for semantically similar queries rather than requiring exact matches. GPTCache (Bang, 2023) reported API call reductions of up to 68.8\% using vector embeddings and similarity search, and MeanCache (Gill et al., 2024) found that roughly 31\% of real-world ChatGPT queries are semantically similar to a prior query from the same user directly motivating its practical value. The technique has since been formalized theoretically and adopted at the infrastructure level by AWS and Azure. In this project, semantic caching is applied at the prompt and chunk levels within the RLM architecture, where the recursive call pattern generates frequent near-duplicate queries over the same document sections, precisely the workload profile that maximizes cache reuse.
+
+\subsection{Early Exit and Confidence-Based Pruning}
+Early exit mechanisms provide a strong basis for confidence-based pruning in RLMs. Schuster et al. introduced CALM, using hidden-state similarity to set confidence thresholds and reduce compute with minimal accuracy loss. Later work showed that stopping reasoning once confidence stabilizes can shorten outputs by 19–80\% while improving accuracy by up to 5\%. Fan et al. further found that skipping unnecessary layers can even outperform full-depth models by reducing redundant computation. In RLMs, this supports pruning entire recursive branches once partial results converge, using agreement and information gain as confidence signals.
+
+\subsection{Multi-Hop Question Answering and Legal NLP}
+The choice of Legal Question Answering as the evaluation domain is grounded in a substantial literature on complex, multi-hop reasoning. Yang et al. (2018) introduced HotpotQA, demonstrating that standard single-pass retrieval fails when an answer requires aggregating evidence across multiple documents. Zhong et al. (2020) introduced CAIL, a large-scale legal AI benchmark showing that legal judgment prediction requires multi-step reasoning over lengthy fact patterns and degrades significantly under long-context conditions. More recent work by Niklaus et al. (2023) on the MultiLegalPile corpus highlighted the scarcity of high-quality legal reasoning benchmarks and the gap between general-purpose LLM capabilities and precise statutory interpretation. This project addresses that gap in the English-language contract and statutory setting, using the RLM's recursive decomposition to handle document-length legal texts that would otherwise exceed the effective reasoning window of standard inference.
+
+\newpage
+
+% ---------------------------------------------------------------
+% 5. OBJECTIVES
+% ---------------------------------------------------------------
+\section{Objectives}
+
+The primary aim of this project is to optimize Recursive Language Models (RLMs) for computational efficiency in large context reasoning tasks. To achieve this, the project will focus on the following specific objectives:
+
+\begin{enumerate}[leftmargin=*, label=\textbf{\arabic*.}]
+
+    \item \textbf{Optimize RLM Efficiency:} To enhance the computational efficiency of Recursive Language Models specifically handling large context reasoning tasks.
+
+    \item \textbf{Implement Caching and Pruning:} To design, implement, and systematically evaluate various caching and pruning strategies within the RLM architecture to significantly reduce redundant computations.
+
+    \item \textbf{Measure Performance Metrics:} To empirically measure the effect of the implemented strategies on system latency and token cost, comparing the results against a standard, baseline Retrieval-Augmented Generation (RAG) system.
+
+    \item \textbf{Develop a Domain-Specific Testbed:} To develop a Legal Question Answering system powered by the optimized RLM, which will serve as a practical application to evaluate the real-world effectiveness of the proposed caching and pruning strategies.
+
+\end{enumerate}
+
+\newpage
+
+% ---------------------------------------------------------------
+% 6. METHODOLOGY
+% ---------------------------------------------------------------
+
+\section{Methodology}
+
+\subsection{System Understanding and Baseline Recording}
+
+The existing RLM codebase is audited to map how Python's 
+\texttt{asyncio} library drives execution. The key architectural 
+insight is that subcalls within a single iteration execute in 
+parallel via concurrent task scheduling, while iterations are 
+strictly sequential --- each receiving aggregated context from prior 
+results. This boundary is the exact insertion point for pruning. An 
+unmodified RLM and a RAG baseline are then run on the Oolong 
+benchmark via OpenRouter, recording token consumption, latency, 
+accuracy, and subcall count as fixed comparison targets.
+
+\subsection{Confidence Estimation Design}
+
+A standalone estimator combines three signals through weighted 
+aggregation: majority-vote answer agreement across parallel subcall 
+outputs ($\alpha = 0.6$), score margin between top-ranked candidates 
+($\beta = 0.3$), and embedding-similarity-based information gain 
+against prior batches ($\gamma = 0.1$), giving:
+
+\[
+\text{confidence} = \alpha \cdot s_{\text{agreement}} 
+                  + \beta \cdot s_{\text{margin}} 
+                  + \gamma \cdot s_{\text{info\_gain}}
+\]
+
+A minimum sample guard of three results prevents false early 
+termination on statistical noise.
+
+\subsection{Wave-Based Pruning Integration}
+
+The confidence estimator is integrated into the recursive execution 
+pipeline by replacing \texttt{asyncio}'s bulk-gather pattern with an 
+incremental completion strategy. Results are processed as each 
+subcall returns rather than after the full batch finishes. Once the 
+computed score crosses the threshold $\tau = 0.75$, the task 
+scheduler cancels all outstanding coroutines immediately --- 
+undispatched calls are never launched and in-flight calls are 
+terminated before completion. All pruning parameters are exposed 
+through a top-level configuration interface, keeping the core 
+execution logic unmodified.
+
+\subsection{Comparative Benchmarking}
+
+RAG, unmodified RLM, and pruned RLM are evaluated on identical 
+Oolong tasks under the same OpenRouter model conditions. Both the 
+synthetic and real-world splits are used to test generalization. A 
+threshold sensitivity sweep across $\tau \in \{0.6, 0.7, 0.75, 0.8, 
+0.9\}$ maps the full accuracy-efficiency tradeoff curve and confirms 
+the default threshold is a well-balanced operating point.
+
+\subsection{Legal QA Validation}
+
+The optimized RLM is instantiated as a legal question-answering 
+system using contracts and case law excerpts from the CUAD dataset. 
+Legal reasoning decomposes naturally into parallel independent 
+sub-questions --- clause identification, jurisdictional scope, and 
+precedent cross-referencing --- mapping directly onto the RLM's 
+recursive structure. The same four metrics are recorded, completing 
+a consistent three-way comparison in a real-world professional 
+domain.
+
+\vspace{0.5cm}
+
+\begin{figure}[htbp]
+    \centering
+    \includesvg[
+        width=\linewidth,
+        inkscapelatex=false
+    ]{method}
+    \caption{RLM confidence-based pruning methodology overview.}
+    \label{fig:rlm}
+\end{figure}
+
+\newpage
+
+% ---------------------------------------------------------------
+% 7. PROJECT OUTCOMES & INDIVIDUAL ROLES
+% ---------------------------------------------------------------
+\section{Project Outcomes \& Individual Roles}
+
+\subsection*{Outcome 1 --- Improving Computational Efficiency of RLMs}
+
+\textbf{Deliverable 1A --- Pruning Module (Mehul):}
+A confidence-based pruning module that halts recursive expansion once subcall agreement crosses a defined threshold, reducing token usage and runtime.
+
+\textbf{Deliverable 1B --- Caching System (Vinesh):}
+A two-level caching system that reuses responses for repeated queries and previously processed document segments, eliminating redundant model calls.
+
+\subsection*{Outcome 2 --- Comparison Against Baseline Models}
+
+\textbf{Deliverable 2A --- Baseline Evaluation Framework (Sarthak):}
+A reproducible evaluation framework with documented baseline results for the unmodified RLM and RAG systems across accuracy, latency, token cost, and subcall counts.
+
+\textbf{Deliverable 2B --- Comparative Analysis Report (Samaksh):}
+A performance comparison report quantifying efficiency gains in token usage and latency against the baseline while assessing accuracy impact.
+
+\subsection*{Outcome 3 --- Legal Question Answering System}
+
+\textbf{Deliverable 3A --- Legal QA System (Mehul):}
+A configured RLM system for legal reasoning with a curated QA dataset and domain-specific prompt templates for long-form legal documents.
+
+\textbf{Deliverable 3B --- Legal QA Evaluation Report (Vinesh):}
+An evaluation report measuring answer accuracy and hallucination rate on legal QA tasks to validate the real-world effectiveness of the optimizations.
+
+\section*{Individual Roles}
+
+\begin{tabular}{>{\bfseries}p{2cm} p{12cm}}
+\toprule
+Member & Responsibilities \\
+\midrule
+Mehul    & Pruning implementation (Obj 1A) and legal QA system design (Obj 3A) \\
+Vinesh   & Caching implementation (Obj 1B) and legal QA evaluation (Obj 3B) \\
+Sarthak  & Benchmark setup and baseline model execution (Obj 2A) \\
+Samaksh  & Optimized RLM evaluation and comparative analysis (Obj 2B) \\
+\bottomrule
+\end{tabular}
+
+\newpage
+
+% ---------------------------------------------------------------
+% 8. WORK PLAN
+% ---------------------------------------------------------------
+\section{Work Plan}
+
+\begin{enumerate}
+    \item \textbf{Understand the system}: Review existing research and study how the system breaks down problems, runs parallel calls, and aggregates results.
+    \item \textbf{Build the optimizations}: Design and implement confidence-based pruning and caching, then integrate both into the live system.
+    \item \textbf{Test and report}: Run experiments comparing all three system variants, analyse the results, and write the final report.
+\end{enumerate}
+
+\vspace{0.5cm}
+
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{gantt-chart.png}
+    \caption{Project Gantt Chart spanning March to November 2026.}
+    \label{fig:rlm}
+\end{figure}
+
+
+\newpage
+
+% ---------------------------------------------------------------
+% 9. COURSE SUBJECTS
+% ---------------------------------------------------------------
+\section{Course Subjects}
+
+The following course subjects from the B.E. Computer Science and Engineering curriculum at Thapar Institute of Engineering and Technology will be directly applied during the execution of this capstone project:
+
+\begin{itemize}[leftmargin=*, itemsep=4pt]
+
+    \item \textbf{Natural Language Processing:} Tokenization, language modelling, attention mechanisms, transformer architectures, and RAG pipelines underpinning all project components.
+
+    \item \textbf{Artificial Intelligence:} Search, reasoning, and intelligent agent design, applicable to the RLM recursive decomposition strategy.
+
+    \item \textbf{Machine Learning:} Model evaluation, benchmarking methodology, and statistical analysis of experimental results for assessing optimization impact.
+
+    \item \textbf{Data Structures and Algorithms:} Design and complexity analysis of caching structures (LRU caches, hash maps) and tree-based context decomposition.
+
+    \item \textbf{Operating Systems:} Process scheduling, memory management, and concurrency, applicable to asynchronous parallel sub-call execution within the RLM framework.
+
+    \item \textbf{Computer Networks:} API communication protocols, latency measurement, and RESTful service design for LLM provider integration.
+
+    \item \textbf{Software Engineering:} Modularity, version control, testing, and documentation for the RLM codebase and Legal QA testbed.
+
+    \item \textbf{Database Management Systems:} Indexing and query optimization for managing document corpora and cached intermediate results.
+
+\end{itemize}
+
+\newpage
+
+% ---------------------------------------------------------------
+% 10. REFERENCES
+% ---------------------------------------------------------------
+\section{References}
+\begin{flushleft}
+\begin{spacing}{1}
+
+[1] Zhang, A. and Khattab, O., 2025. Recursive Language Models. \textit{arXiv preprint arXiv:2512.24601v1}. Available at: \url{https://arxiv.org/abs/2512.24601v1}
+
+\vspace{4pt}
+[2] Liu, N.F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F. and Liang, P., 2023. Lost in the Middle: How Language Models Use Long Contexts. \textit{Transactions of the Association for Computational Linguistics}, 12, pp.157--173.
+
+\vspace{4pt}
+[3] Hsieh, C.Y., Sun, S., Samuel, S., Le Bras, R., Yu, C., Koreeda, M., Manning, C.D., Hajishirzi, H., Zettlemoyer, L., Clark, J.H. and Lal, Y., 2024. RULER: What's the Real Context Window Size of Your LLM? \textit{arXiv preprint arXiv:2404.06654}.
+
+\vspace{4pt}
+[4] Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., K\"{u}ttler, H., Lewis, M., Yih, W., Rockt\"{a}schel, T. and Riedel, S., 2020. Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. \textit{Advances in Neural Information Processing Systems}, 33, pp.9459--9474.
+
+\vspace{4pt}
+[5] Packer, C., Wooders, S., Lin, K., Fang, V., Patil, S.G., Stoica, I. and Gonzalez, J.E., 2023. MemGPT: Towards LLMs as Operating Systems. \textit{arXiv preprint arXiv:2310.08560}.
+
+\vspace{4pt}
+[6] Leviathan, Y., Kalman, M. and Matias, Y., 2023. Fast Inference from Transformers via Speculative Decoding. \textit{Proceedings of the 40th International Conference on Machine Learning}, PMLR 202, pp.19274--19286.
+
+\vspace{4pt}
+[7] Xiao, G., Tian, Y., Chen, B., Han, S. and Lewis, M., 2023. Efficient Streaming Language Models with Attention Sinks. \textit{arXiv preprint arXiv:2309.17453}.
+
+\vspace{4pt}
+[8] Pope, R., Douglas, S., Chowdhery, A., Chung, J., Levskaya, A., Shlens, J., Wang, J., Chu, J. and Mehta, S., 2023. Efficiently Scaling Transformer Inference. \textit{Proceedings of Machine Learning and Systems (MLSys)}, 5.
+
+\end{spacing}
+\end{flushleft}
+
+\end{document}
