@@ -1,0 +1,18 @@
+# Core dependencies for Oolong benchmark
+transformers
+datasets
+tiktoken
+litellm
+jsonlines
+python-dateutil
+anthropic
+google-genai
+pandas
+numpy
+openai
+pydantic
+tqdm
+python-dotenv
+matplotlib
+ipykernel
+rlms
