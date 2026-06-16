@@ -1,0 +1,4 @@
+Overall score for openai/gpt-5 on 50 examples: 21/50 = 0.42
+Successful calls: 49
+Average latency: 70.52s
+Full results: results\synth\gpt-5-direct-openrouter-65536\full_output.jsonl

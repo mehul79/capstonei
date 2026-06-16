@@ -1,0 +1,100 @@
+[2026-06-15 14:11:52] Task 16000223 scored 1.0000 in 23.82s
+[2026-06-15 14:11:52] Running score: 1.0000 (1 examples)
+[2026-06-15 14:12:15] Task 16000225 scored 0.0000 in 22.34s
+[2026-06-15 14:12:15] Running score: 0.5000 (2 examples)
+[2026-06-15 14:12:28] Task 16000225 scored 1.0000 in 13.95s
+[2026-06-15 14:12:28] Running score: 0.6667 (3 examples)
+[2026-06-15 14:12:57] Task 16000237 scored 0.0000 in 28.56s
+[2026-06-15 14:12:57] Running score: 0.5000 (4 examples)
+[2026-06-15 14:15:45] Task 16000239 scored 1.0000 in 167.83s
+[2026-06-15 14:15:45] Running score: 0.6000 (5 examples)
+[2026-06-15 14:16:35] Task 16000248 scored 0.0000 in 50.01s
+[2026-06-15 14:16:35] Running score: 0.5000 (6 examples)
+[2026-06-15 14:19:13] Task 16000254 scored 1.0000 in 158.31s
+[2026-06-15 14:19:13] Running score: 0.5714 (7 examples)
+[2026-06-15 14:19:46] Task 16000256 scored 0.0000 in 32.57s
+[2026-06-15 14:19:46] Running score: 0.5000 (8 examples)
+[2026-06-15 14:21:06] Task 16000259 scored 1.0000 in 80.47s
+[2026-06-15 14:21:06] Running score: 0.5556 (9 examples)
+[2026-06-15 14:22:03] Task 16000261 scored 1.0000 in 56.34s
+[2026-06-15 14:22:03] Running score: 0.6000 (10 examples)
+[2026-06-15 14:22:23] Task 16000265 scored 0.0000 in 20.39s
+[2026-06-15 14:22:23] Running score: 0.5455 (11 examples)
+[2026-06-15 14:22:43] Task 16000265 scored 0.0000 in 19.73s
+[2026-06-15 14:22:43] Running score: 0.5000 (12 examples)
+[2026-06-15 14:22:53] Task 16000271 scored 0.0000 in 10.45s
+[2026-06-15 14:22:53] Running score: 0.4615 (13 examples)
+[2026-06-15 14:25:22] Task 16000276 scored 1.0000 in 149.16s
+[2026-06-15 14:25:22] Running score: 0.5000 (14 examples)
+[2026-06-15 14:26:58] Task 16000276 scored 1.0000 in 95.92s
+[2026-06-15 14:26:58] Running score: 0.5333 (15 examples)
+[2026-06-15 14:29:00] Task 16000278 scored 0.0000 in 121.82s
+[2026-06-15 14:29:00] Running score: 0.5000 (16 examples)
+[2026-06-15 14:31:59] Task 16000279 scored 1.0000 in 178.58s
+[2026-06-15 14:31:59] Running score: 0.5294 (17 examples)
+[2026-06-15 14:34:59] Task 16000281 scored 1.0000 in 180.02s
+[2026-06-15 14:34:59] Running score: 0.5556 (18 examples)
+[2026-06-15 14:35:33] Task 16000290 scored 1.0000 in 34.63s
+[2026-06-15 14:35:33] Running score: 0.5789 (19 examples)
+[2026-06-15 14:35:53] Task 16000292 scored 1.0000 in 19.40s
+[2026-06-15 14:35:53] Running score: 0.6000 (20 examples)
+[2026-06-15 14:40:53] Task 16000296 scored 1.0000 in 300.15s
+[2026-06-15 14:40:53] Running score: 0.6190 (21 examples)
+[2026-06-15 14:41:14] Task 16000299 scored 1.0000 in 21.36s
+[2026-06-15 14:41:14] Running score: 0.6364 (22 examples)
+[2026-06-15 14:41:29] Task 16000301 scored 1.0000 in 14.43s
+[2026-06-15 14:41:29] Running score: 0.6522 (23 examples)
+[2026-06-15 14:43:21] Task 16000302 failed: Expecting value: line 531 column 1 (char 2915)
+[2026-06-15 14:43:21] Running score: 0.6250 (24 examples)
+[2026-06-15 14:47:09] Task 16000302 scored 1.0000 in 228.20s
+[2026-06-15 14:47:09] Running score: 0.6400 (25 examples)
+[2026-06-15 14:47:33] Task 16000304 scored 0.0000 in 24.29s
+[2026-06-15 14:47:33] Running score: 0.6154 (26 examples)
+[2026-06-15 14:53:43] Task 16000305 scored 0.0000 in 369.70s
+[2026-06-15 14:53:43] Running score: 0.5926 (27 examples)
+[2026-06-15 14:57:07] Task 16000306 scored 0.0000 in 204.14s
+[2026-06-15 14:57:07] Running score: 0.5714 (28 examples)
+[2026-06-15 14:57:34] Task 16000308 scored 0.0000 in 27.15s
+[2026-06-15 14:57:34] Running score: 0.5517 (29 examples)
+[2026-06-15 14:59:03] Task 16000309 scored 0.0000 in 89.07s
+[2026-06-15 14:59:03] Running score: 0.5333 (30 examples)
+[2026-06-15 14:59:32] Task 16000310 scored 0.0000 in 29.33s
+[2026-06-15 14:59:32] Running score: 0.5161 (31 examples)
+[2026-06-15 15:00:21] Task 16000313 scored 1.0000 in 48.59s
+[2026-06-15 15:00:21] Running score: 0.5312 (32 examples)
+[2026-06-15 15:01:01] Task 16000315 scored 1.0000 in 40.37s
+[2026-06-15 15:01:01] Running score: 0.5455 (33 examples)
+[2026-06-15 15:01:54] Task 16000317 scored 1.0000 in 52.19s
+[2026-06-15 15:01:54] Running score: 0.5588 (34 examples)
+[2026-06-15 15:03:26] Task 16000317 scored 1.0000 in 92.55s
+[2026-06-15 15:03:26] Running score: 0.5714 (35 examples)
+[2026-06-15 15:04:04] Task 16000319 scored 1.0000 in 37.43s
+[2026-06-15 15:04:04] Running score: 0.5833 (36 examples)
+[2026-06-15 15:04:31] Task 16000321 scored 0.0000 in 27.84s
+[2026-06-15 15:04:31] Running score: 0.5676 (37 examples)
+[2026-06-15 15:04:57] Task 16000322 scored 0.0000 in 25.59s
+[2026-06-15 15:04:57] Running score: 0.5526 (38 examples)
+[2026-06-15 15:05:23] Task 16000323 scored 0.0000 in 26.07s
+[2026-06-15 15:05:23] Running score: 0.5385 (39 examples)
+[2026-06-15 15:05:48] Task 16000326 scored 0.0000 in 25.28s
+[2026-06-15 15:05:48] Running score: 0.5250 (40 examples)
+[2026-06-15 15:06:15] Task 16000330 scored 0.0000 in 26.06s
+[2026-06-15 15:06:15] Running score: 0.5122 (41 examples)
+[2026-06-15 15:06:45] Task 16000331 scored 0.0000 in 30.38s
+[2026-06-15 15:06:45] Running score: 0.5000 (42 examples)
+[2026-06-15 15:07:21] Task 16000341 scored 0.0000 in 35.62s
+[2026-06-15 15:07:21] Running score: 0.4884 (43 examples)
+[2026-06-15 15:08:16] Task 16000341 scored 0.0000 in 55.15s
+[2026-06-15 15:08:16] Running score: 0.4773 (44 examples)
+[2026-06-15 15:08:59] Task 16000342 scored 0.0000 in 42.97s
+[2026-06-15 15:08:59] Running score: 0.4667 (45 examples)
+[2026-06-15 15:09:20] Task 16000347 scored 0.0000 in 21.59s
+[2026-06-15 15:09:20] Running score: 0.4565 (46 examples)
+[2026-06-15 15:09:37] Task 16000347 scored 0.0000 in 16.80s
+[2026-06-15 15:09:37] Running score: 0.4468 (47 examples)
+[2026-06-15 15:10:02] Task 16000350 scored 0.0000 in 24.37s
+[2026-06-15 15:10:02] Running score: 0.4375 (48 examples)
+[2026-06-15 15:10:17] Task 16000351 scored 0.0000 in 15.66s
+[2026-06-15 15:10:17] Running score: 0.4286 (49 examples)
+[2026-06-15 15:10:56] Task 16000352 scored 0.0000 in 38.71s
+[2026-06-15 15:10:56] Running score: 0.4200 (50 examples)
