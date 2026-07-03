@@ -1,2 +1,0 @@
-Context_Length,N_Tasks,Accuracy,Cost_Mean,Cost_Std,Display
-64K,50,41.6 ± 46.3,0.3242,0.2670,41.6 (46.3) | $0.32 ± $0.27

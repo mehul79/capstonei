@@ -1,8 +1,0 @@
-transformers
-datasets
-tiktoken
-litellm
-jsonlines
-python-dateutil
-anthropic
-google-genai
