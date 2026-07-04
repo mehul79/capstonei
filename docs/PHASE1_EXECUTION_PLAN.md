@@ -170,11 +170,15 @@ edge case, which test 3b covers.
 
 ## 6. Step-by-step checklist
 
-1. [ ] Apply the `except`-branch edit in `rlm/environments/local_repl.py`.
-2. [ ] Add tests 3a and 3b to `rlm/tests/repl/test_local_repl.py`.
-3. [ ] `pytest tests/repl -v` → all green (new + existing).
-4. [ ] (Optional but recommended) add the deterministic injected-failure
-       integration test proving salvaged state is reused across blocks.
+1. [x] Apply the `except`-branch edit in `rlm/environments/local_repl.py`.
+2. [x] Add tests 3a and 3b to `rlm/tests/repl/test_local_repl.py`.
+       (3b needed `repl.load_context(...)` first — `_restore_scaffold` only
+       restores `context` when a `context_0` backup exists, so a bare REPL has
+       nothing to restore. Same behavior as the success path.)
+3. [x] `pytest tests/repl -v` → all green (59 passed: 3 new + 56 existing).
+4. [x] Added `test_salvaged_results_reused_after_midloop_failure` — injected
+       failure on the 8th sub-call; second block resumes from item 7 and total
+       call count is 11 (10 successful + 1 failed), not 17+.
 5. [ ] Re-run the Oolong RLM benchmark with fix vs. baseline; diff the Phase 0.1
        telemetry (`duplicate_subcalls`, sub-call count, cost) and accuracy.
 6. [ ] Record the before/after numbers in this doc's results section (below).
