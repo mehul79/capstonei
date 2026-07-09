@@ -194,6 +194,51 @@ edge case, which test 3b covers.
 | Total cost (USD) | | | |
 | P90 cost per task | | | |
 
+**Step 5 is still blocked**: no baseline (unpatched) Oolong run exists —
+`oolong_benchmark/results/synth/` only has `nb3-rlm-pruned-fork` (fork,
+patched, 7/50 rows) and `gpt-5-direct-openrouter-65536` (direct LLM, not
+RLM, no comparable fields). Producing the baseline requires running
+`nb2_rlm_base_pypi.ipynb` against the PyPI `rlms` package, which costs new
+API spend — not done here per standing no-autonomous-spend policy.
+
+**Qualitative evidence in lieu of the full re-run** (log-mined from the
+existing `nb3-rlm-pruned-fork` run via
+`oolong_benchmark/oolong_eval_code/src/eval/analyze_repl_salvage.py`,
+read-only, no new API calls):
+
+Of 7 completed tasks, the salvage message fired in 3 logs. One
+(`rlm_2026-07-04_19-01-11_a7ec45e1.jsonl`) crashed twice on a cheap,
+sub-call-free task — mechanically confirms the fix but no cost to save.
+The other two are directly comparable:
+
+| Log | task_key | Crash | Next turn | sub_call_count | cost | score |
+|---|---|---|---|---|---|---|
+| `..._ecf9cf1e.jsonl` | `17000208\|8\|5f31bc6a` | `AttributeError` mid-`llm_query_batched` loop | **reused** salvaged `results`/`classifications` (pure inspection, no new sub-calls) | 26 | $0.293 | 0 (hit max_iterations without a clean `FINAL`) |
+| `..._b0385a38.jsonl` | `17000209\|8\|40300288` | `IndexError` from an empty-list parsing bug | **recomputed anyway** — rebuilt `chunks` with a different chunk size and re-called `llm_query_batched` from scratch | 36 | $0.510 | 1 |
+
+Takeaways:
+- The salvage mechanism itself works as designed (`ecf9cf1e` case: state
+  survived the crash and the model used it instead of re-querying).
+- The fix is necessary-but-not-sufficient: it only pays off when the
+  model's next turn actually exploits the salvaged variables. In
+  `b0385a38` the crash's root cause was a logic bug (not a transient
+  failure), so the model chose to rebuild rather than resume — resuming
+  wouldn't have fixed the underlying bug either, so this isn't a fix
+  failure, just a case where salvage had nothing useful to offer.
+- `duplicate_subcalls` was 0 in **both** rows above, for two different
+  reasons: in `ecf9cf1e` no new sub-calls were made at all (nothing to
+  duplicate — this is actually the *good* outcome the fix aims for); in
+  `b0385a38` the resent prompts used different chunk boundaries than the
+  original, so they're not byte-identical strings and don't hit the
+  `(model, prompt)` dedup key in `record_subcall`
+  (`rlm/rlm/core/lm_handler.py:72,113,189-199`). Confirmed `record_subcall`
+  is correctly wired into both the single and batched request paths and is
+  scoped per-`RLM.completion()` call (not per-iteration), so it's not a
+  bug — it's just the wrong signal for "recomputed with a variant prompt."
+  `sub_call_count`/`total_cost_usd` are the metrics that actually show the
+  `b0385a38` recompute cost (36 calls, $0.51, vs. no crash cases running
+  ~20 calls / ~$0.25-0.48 in this batch).
+
 ---
 
 ## Notes / open setup items (not blocking the code fix)
