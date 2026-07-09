@@ -1,0 +1,8 @@
+Overall score for pypi-rlm-gpt5+gpt5mini on 5 examples: 3/5 = 0.6000
+Successful calls: 5
+Average latency: 305.54s
+Total cost (USD, where reported): 1.6225
+Total sub-calls (openai/gpt-5-mini): 92
+Total duplicate_subcalls (fork-only telemetry; 0/None on PyPI base): 0
+  context_len=65536: 3.0/5 = 0.6000
+Full results: c:\Users\vshar\OneDrive\Desktop\capstonei\oolong_benchmark\results\synth\nb2-rlm-base-pypi\full_output.jsonl
