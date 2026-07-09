@@ -2,75 +2,40 @@
 
 A challenging aggregation benchmark for long-context models; full code and eval scripts release coming soon! See the [paper](https://arxiv.org/abs/2511.02817) for details
 
+## Running RLM (local fork) in its own venv
 
-## Running Oolong
-The example inference script assumes you use LiteLLM as a wrapper around your API of choice. 
+The RLM code in this repo is edited locally in `rlm/` (and its variant `rlm2/`), not installed from PyPI. To run `nb4_rlm_semantic_pruning.ipynb` against your local changes, create a dedicated venv and editable-install the fork into it:
 
-set up:
-```
+```bash
+python -m venv venv_rlm
+# Windows:
+venv_rlm\Scripts\activate
+# macOS/Linux:
+source venv_rlm/bin/activate
+
 pip install -r requirements.txt
-export LITELLM_API_KEY="sk-[your key]"
+pip install -e ./rlm          # or: pip install -e ./rlm2
 ```
 
-inference:
+`requirements.txt` pulls the PyPI `rlms` package first — the `pip install -e ./rlm` (or `./rlm2`) afterward overrides it so `import rlm` (or `import rlm2`) resolves to your local fork with its changes. Keep venvs isolated per checkout (don't editable-install a second fork into a venv already pointed at the first) to avoid one fork's install silently shadowing the other.
+
+## Running nb4 (`nb4_rlm_semantic_pruning.ipynb`)
+
+Add your OpenRouter key to `.env` at the repo root (never hardcode it):
 ```
-python src/eval/eval_script_batched.py --model [modelname] --dataset [synth or real]
+OPENROUTER_API_KEY=sk-or-[your key]
 ```
 
-This will run inference with batch size 1; you can set a batch size with `--batch_size`, or pass `--batch_by_context_window` to pass a single example from each context window to seed the cache and then the remainder of examples from that window in a single batch. 
+Open `oolong_benchmark/notebooks/nb4_rlm_semantic_pruning.ipynb` in Jupyter, select `venv_rlm` as the kernel so it picks up the local fork instead of a stale/PyPI install, then run the cells top to bottom.
 
-You can set maximum and minimum input example lengths; Oolong-real will also attempt to infer the maximum input length from the model provided.
+## Running the trajectory visualizer
 
-## Oolong-synth: Setup and Evaluation (trec_coarse split)
-
-### 1. Generate the Dataset
-First, generate the questions and context windows for the `trec_coarse` dataset. You can specify the context lengths as powers of 2 (e.g., 14 for 16K, 15 for 32K, 16 for 65K, 17 for 131K).
+Both `rlm/visualizer` and `rlm2/visualizer` are separate Next.js apps for viewing RLM run logs (the `.jsonl` files under `oolong_benchmark/results/synth/<run>/logs/`). Start either one from its own folder:
 
 ```bash
-cd src/data_gen/oolong-synth
-python generate_dataset.py --dataset trec_coarse --context_windows_at_each_len 10 --context_lens 14 15 16 17
+cd rlm/visualizer      # or: cd rlm2/visualizer
+npm install            # first time only
+npm run dev
 ```
 
-### 2. Subsample and Balance
-Next, subsample the generated questions to 50 per context window and match the composition of question types. This creates the final HF Dataset in the `subsampled_oolong_synth` directory.
-
-```bash
-python subsample.py
-```
-
-### 3. Run Evaluation Notebooks
-You can run the RLM evaluation using the Jupyter notebooks provided in `src/data_gen/oolong-synth` (e.g., `benchmark_with_gpt_mini.ipynb`). 
-
-Before running the evaluation, configure the following parameters in the notebook's setup cell:
-*   **`OPENROUTER_API_KEY`**: Set your API key via the `.env` file or environment variable (`export OPENROUTER_API_KEY="..."`). Do not hardcode it.
-*   **`SELECTED_MODEL`**: The main/root model to evaluate (e.g., `"openai/gpt-5"`, `"google/gemma-4-31b-it"`).
-*   **`CONTEXT_LENGTHS`**: List of context lengths to evaluate (e.g., `[16384, 32768, 65536, 131072]`).
-*   **`MAX_ITERATIONS`**: Maximum reasoning steps for the agent (default is `10`).
-*   **`MAX_DEPTH`**: Maximum depth of sub-agent calls (default is `1` for faithful reproduction).
-*   **`SUBCALL_MODEL`**: The model used for recursive sub-calls (e.g., `"openai/gpt-5-mini"`). Keep this cheap and fast.
-*   **`SPLIT`**: The dataset split to use (e.g., `"validation"`).
-*   **`DATASET_PATH`**: Path to the generated data (e.g., `"subsampled_oolong_synth"`).
-
-## More soon!
-
-Release status:
-- [x] Output scoring scripts for both splits
-- [x] API inference script
-- [x] Oolong-synth construction code
-- [x] Validated splits of each Oolong-synth source dataset 
-- [X] Oolong-real construction code
-- [ ] Full output sets for models from the paper
-- [ ] Analysis scripts
-
-
-## BibTeX
-```
-@misc{bertsch2025oolongevaluatinglongcontext,
-      title={Oolong: Evaluating Long Context Reasoning and Aggregation Capabilities}, 
-      author={Amanda Bertsch and Adithya Pratapa and Teruko Mitamura and Graham Neubig and Matthew R. Gormley},
-      year={2025},
-      eprint={2511.02817},
-      archivePrefix={arXiv},
-      primaryClass={cs.CL},
-      url={https://arxiv.org/abs/2511.02817}, 
-}
+Open `http://localhost:3000` and upload the log file you want to inspect via the file uploader.
