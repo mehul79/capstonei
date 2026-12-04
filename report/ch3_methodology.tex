@@ -1,0 +1,68 @@
+%================== CHAPTER 3 : METHODOLOGY ADOPTED ==================
+\chap{3}{METHODOLOGY ADOPTED}
+\vspace{-14pt}
+\sect{3.1 Investigative Techniques}
+
+\textbf{Investigative technique involved: COMPARATIVE.}
+
+The project is a comparative investigation. Its central question is whether one RLM configuration (a typed decision-model sub-call) differs from another (a generative LLM sub-call), and whether either differs from direct reading by an LLM, on accuracy, cost, latency and number of sub-calls. Every result in Chapter~5 is a comparison between two systems on the same questions. The comparisons are built to isolate one design choice while holding everything else fixed: the same root model, the same controller and execution rules, the same budget cap, the same contexts and questions, and the same scoring function. The comparison is also experimental in character. The sub-call configuration is the independent variable; score, cost, latency and sub-call count are the dependent variables. The generative-sub-call RLM serves as the control arm.
+
+The methodology follows from this choice. First, we reproduced the baseline RLM and direct LLM evaluation on OOLONG-synth TREC-coarse, so that both control conditions were working and logged. Second, we compared configurations in a \emph{paired} design. Each question is answered by both arms, and differences are computed per question. This removes question difficulty from the comparison and allows paired bootstrap intervals and sign-flip permutation tests, which are far more informative at small $n$ than unpaired means. Third, we used two complementary sources of evidence. The first is the Hochenbaum study, with 20-question samples at four context lengths and released per-question scores, which we re-analysed. The second is our own independent replication, which changes the parts of the setup most likely to matter (root model family, context length, baseline harness). Agreement between the two is evidence that the finding is not an artefact of one setup.
+
+Fourth, we treated threats to validity as first-class results. For each claim we identified the strongest alternative explanation, such as post-hoc threshold selection, a confounded baseline, or benchmark repetition that flatters cost, and stated how far the evidence goes. Finally, efficiency ideas that failed (pruning, caching, gated delegation) were compared against the same baseline with the same rigour and are reported as negative results. They are not omitted.
+
+\sect{3.2 Proposed Solution}
+The proposed solution changes one component of the RLM: the function the root calls when it needs a per-item judgment. Figure~\ref{fig:arch} in Chapter~4 shows the resulting system.
+
+\textbf{(a) Typed sub-call tools.} Instead of a single generative \texttt{llm\_query(prompt)$\rightarrow$str}, the root receives four typed tools built on Jev \cit{hochenbaum2026jev}:
+\begin{itemize}[leftmargin=14pt]
+\item \texttt{jev\_classify(items, labels)} returns, for every item, a probability distribution over the given labels.
+\item \texttt{jev\_yesno(items, question)} returns $P(\text{yes})$ for every item.
+\item \texttt{jev\_locate(docs, queries)} scores passages against queries, a windowed semantic grep without an index.
+\item \texttt{jev\_spend()} reports spend against a hard dollar cap that the tools enforce.
+\end{itemize}
+The root keeps the generative \texttt{llm\_query} for anything that needs free text.
+
+\textbf{(b) Batching with explicit addressing.} Jev bills the shared state once per request, so many questions are packed into one request. Addressing matters. Records referred to by list position (``\texttt{records[17]}'') collapse in accuracy as batches grow (94\% at 1 per request, 26\% at 250). Records given visible identifiers (``\texttt{r17: \ldots}''), or each placed in its own question, hold 95--97\% at 250 per request, at about half the tokens per record of one-request-per-record \cit{hochenbaum2026jev}. The default format therefore puts each item in its own question, with label descriptions repeated in every question.
+
+\textbf{(c) Let the root program with probabilities.} The root is free to use the returned distributions in code: deduplicate items and multiply counts back, sum probabilities into expected counts, list borderline items, or cross-check with a yes/no question.
+
+\textbf{(d) Probability-based operations.} Built on the same outputs: \emph{abstention} (resample labels from their distributions and decline answers whose recomputed value is unstable), \emph{escalation} (send only the least confident items to a generative model) and \emph{label-bias correction} (one multiplier per label fitted on a few hundred labelled items).
+
+\textbf{(e) Evaluation.} Compare against a generative-sub-call RLM and against direct reading, report paired statistics, and replicate with a different root model.
+
+\sect{3.3 Work Breakdown Structure}
+Figure~\ref{fig:wbs} shows the work breakdown structure of the project.
+
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\scriptsize,
+  root/.style={draw, thick, fill=gray!20, rounded corners=2pt, minimum width=5cm, minimum height=0.8cm, align=center, font=\sffamily\small\bfseries},
+  l1/.style={draw, fill=blue!8, rounded corners=2pt, text width=2.9cm, minimum height=0.9cm, align=center, font=\sffamily\scriptsize\bfseries},
+  l2/.style={draw, fill=white, text width=2.75cm, align=left, font=\sffamily\tiny, inner sep=3pt},
+  edge from parent/.style={draw}]
+\node[root] (r) at (0,0) {Optimizing RLMs for Computational Efficiency};
+\foreach \i/\t/\x in {1/{1. Study \&\\Reproduction}/-8.4, 2/{2. Baselines \&\\Evaluation}/-5.05, 3/{3. Efficiency\\Experiments}/-1.7, 4/{4. Typed Decision\\Sub-calls}/1.65, 5/{5. Applications}/5.0, 6/{6. Documentation}/8.35}{
+  \node[l1] (n\i) at (\x,-1.7) {\t};
+  \draw (r.south) -- ++(0,-0.4) -| (n\i.north);
+}
+\node[l2, below=0.25cm of n1] {1.1 RLM paper \& spec\\1.2 Editable RLM fork\\1.3 OOLONG-synth pipeline\\1.4 Scoring functions\\1.5 Trajectory logging};
+\node[l2, below=0.25cm of n2] {2.1 Direct LLM baseline\\2.2 Standard RLM (GPT-5 + GPT-5-mini)\\2.3 Cost \& latency telemetry\\2.4 Visualizer inspection};
+\node[l2, below=0.25cm of n3] {3.1 Confidence-based pruning\\3.2 Semantic reuse\\3.3 Exact prompt caching\\3.4 Gated Jev hybrid\\3.5 Audit \& negative results};
+\node[l2, below=0.25cm of n4] {4.1 Study Jev \& typed tools\\4.2 Consolidate results\\4.3 Paired re-analysis\\4.4 GPT-5 replication (65K)\\4.5 Threats to validity};
+\node[l2, below=0.25cm of n5] {5.1 Survey of domains\\5.2 Legal documents (exploratory)\\5.3 Lessons learned};
+\node[l2, below=0.25cm of n6] {6.1 Research paper\\6.2 Capstone report\\6.3 Presentations};
+\end{tikzpicture}}
+\end{center}
+\figcap{fig:wbs}{Work breakdown structure of the project}
+
+\sect{3.4 Tools and Technologies Used}
+\begin{itemize}[leftmargin=14pt]
+\item \textbf{Languages and runtimes:} Python 3.11 (experiments, REPL, data pipeline); TypeScript/Node.js (trajectory visualizer).
+\item \textbf{RLM implementation:} the RLM library as an editable local fork, with a local REPL environment, a threaded LM handler that serves sub-calls to the REPL over a socket, client adapters (OpenAI-compatible, Anthropic, Gemini, Azure, Portkey), and a JSONL logger.
+\item \textbf{Models:} GPT-5 (root) and GPT-5-mini (generative sub-call) through OpenRouter; Jev 1.13 and 1.14 (decision sub-call) through OpenRouter; DeepSeek-V4-Pro in exploratory runs. The reviewed study used Claude Sonnet~5.5 (root) and Claude Haiku~5.5 (generative sub-call).
+\item \textbf{Benchmarks and data:} OOLONG-synth TREC-coarse validation windows at 16k, 32k, 64k and 131k tokens, generated and sub-sampled with the pipeline in this repository; the Hochenbaum study additionally used OOLONG-Pairs, BrowseComp-Plus, InfiniteBench, MultiNLI and TREC.
+\item \textbf{Analysis:} NumPy and pandas (paired bootstrap, permutation tests, Wilson intervals); matplotlib and pgfplots (figures).
+\item \textbf{Frameworks:} DSPy (\texttt{dspy.RLM}) as a second harness; Hugging Face \texttt{datasets}.
+\item \textbf{Collaboration and documentation:} Git and GitHub, Jupyter notebooks, \LaTeX.
+\end{itemize}

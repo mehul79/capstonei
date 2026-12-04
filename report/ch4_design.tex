@@ -1,0 +1,122 @@
+%================== CHAPTER 4 : DESIGN SPECIFICATIONS ==================
+\chap{4}{DESIGN SPECIFICATIONS}
+\vspace{-14pt}
+\sect{4.1 System Architecture}
+
+Figure~\ref{fig:arch} shows the architecture of an RLM with typed decision sub-calls, drawn in the style of the original RLM paper's architecture figure \cit{zhang2025recursive}. The outer orange box is the RLM at depth 1. The root LM sits at the top and never receives the prompt in its context window; the red dashed arrow marked with a cross shows this. The prompt (here an OOLONG question over 787 records) is loaded into the REPL environment (green box) as the variable \texttt{context}. The root and the REPL exchange code and truncated outputs, shown as the two vertical arrows.
+
+The REPL cells show an abridged, illustrative three-turn OOLONG trajectory. In \texttt{In[1]} the root peeks at the head and tail of the context and learns the record format and the label set. In \texttt{In[2]} it extracts the question text of every record, \emph{deduplicates} it with a \texttt{Counter}, and sends the unique questions to \texttt{jev\_classify}. In place of generative \texttt{llm\_query} calls, the code sends batches of up to 250 typed multiple-choice questions to Jev (right side). Each request carries the six label descriptions in its state and one question per record, each with a visible identifier (\texttt{r1}, \texttt{r2}, \ldots). Jev returns a probability distribution per item (pink boxes). Back in the REPL, counting happens in code: each unique question's top label is weighted by its multiplicity. In \texttt{In[3]} the root prints the counts and sets the final answer, which is returned as the final response.
+
+\begin{center}
+\input{fig_rlm_jev}
+\end{center}
+\figcap{fig:arch}{System architecture: an RLM with typed decision-model (Jev) sub-calls}
+
+The architecture has four properties that matter for efficiency. (i) The root's context grows only with code and short outputs, not with the input. (ii) One sub-call request replaces dozens of generative calls, because items are batched and output is free. (iii) The return value always parses, so no recovery turns are spent on broken batches. (iv) Counting and arithmetic happen in Python, so the language models make only the judgments that code cannot make.
+
+\sect{4.2 Design Level Diagrams}
+
+\subsect{4.2.1 Control Flow of the RLM Loop}
+Figure~\ref{fig:flow} shows the control flow of one RLM run. The loop alternates between the root model writing code and the REPL executing it. Code blocks may issue typed or generative sub-calls through the LM handler. The loop stops when the root emits \texttt{FINAL(\ldots)} or \texttt{FINAL\_VAR(name)}, or when the iteration, budget or time limit is hit. In that case the root is asked once for a best final answer.
+
+\begin{center}
+\resizebox{0.88\textwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\small, node distance=0.55cm,
+  box/.style={draw, rounded corners=2pt, fill=blue!6, text width=5.2cm, align=center, minimum height=0.75cm},
+  dec/.style={draw, diamond, aspect=2.4, fill=yellow!15, text width=2.6cm, align=center, inner sep=1pt},
+  term/.style={draw, rounded corners=8pt, fill=gray!20, text width=4cm, align=center, minimum height=0.7cm},
+  side/.style={draw, rounded corners=2pt, fill=orange!12, text width=3.6cm, align=center, minimum height=0.75cm},
+  arr/.style={-{Stealth[length=5pt]}, thick}]
+\node[term] (s) {Start: question $q$, context $C$};
+\node[box, below=of s] (init) {Initialise REPL; set \texttt{context} $= C$; register \texttt{jev\_*} and \texttt{llm\_query}};
+\node[box, below=of init] (sys) {Root history $\leftarrow$ system prompt + $q$ + context metadata (length, type only)};
+\node[box, below=of sys] (gen) {Root LM writes the next code block};
+\node[box, below=of gen] (exec) {REPL executes code; keep variables even if the block fails};
+\node[side, right=1.1cm of exec] (sub) {Sub-calls via LM handler: \texttt{jev\_classify}, \texttt{jev\_yesno}, \texttt{jev\_locate}, \texttt{llm\_query}};
+\node[box, below=of exec] (obs) {Append truncated stdout / errors to root history};
+\node[dec, below=of obs] (fin) {FINAL or FINAL\_VAR emitted?};
+\node[dec, left=1.2cm of fin] (lim) {Iteration, budget or time limit?};
+\node[term, below=0.7cm of fin] (e) {Return answer; write JSONL trajectory};
+\draw[arr] (s) -- (init); \draw[arr] (init) -- (sys); \draw[arr] (sys) -- (gen); \draw[arr] (gen) -- (exec);
+\draw[arr] (exec) -- (obs); \draw[arr] (obs) -- (fin);
+\draw[arr] (exec.east) -- (sub.west); \draw[arr] (sub.south) |- ([yshift=-2pt]exec.east);
+\draw[arr] (fin) -- node[right]{yes} (e);
+\draw[arr] (fin) -- node[above]{no} (lim);
+\draw[arr] (lim.north) |- node[pos=0.25,left]{no} (gen.west);
+\draw[arr] (lim.south) |- node[pos=0.3,left]{yes: ask for best answer} (e.west);
+\end{tikzpicture}}
+\end{center}
+\figcap{fig:flow}{Control flow of an RLM run with typed sub-calls}
+
+\subsect{4.2.2 Component Diagram of the RLM Implementation}
+Figure~\ref{fig:comp} shows the main components of the RLM library as used in this project. The \texttt{RLM} class runs the loop. It owns a REPL \emph{environment} (local, IPython, Docker or cloud sandboxes are supported; we used the local REPL) and an \texttt{LMHandler}. The handler runs a small threaded socket server. Code running inside the REPL calls \texttt{llm\_query} or a typed tool, which sends a request over the socket to the handler. The handler forwards it to the right client (OpenAI-compatible for OpenRouter, Anthropic and others) and returns the result with usage statistics. A logger writes each iteration (prompt, code blocks, outputs, sub-calls, timings and usage) to a JSONL file, which the visualizer reads.
+
+\begin{center}
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\small,
+  comp/.style={draw, thick, fill=white, rounded corners=1pt, text width=3.2cm, align=center, minimum height=1cm},
+  grp/.style={draw, dashed, rounded corners=4pt, inner sep=8pt},
+  arr/.style={-{Stealth[length=5pt]}, thick}]
+\node[comp, fill=gray!10] (nb) at (0,0) {Evaluation notebook\\{\scriptsize config, dataset, scoring}};
+\node[comp, fill=orange!15] (rlm) at (4.6,0) {\texttt{RLM} core\\{\scriptsize loop, prompts, limits}};
+\node[comp, fill=green!12] (env) at (4.6,-2.4) {REPL environment\\{\scriptsize \texttt{context}, user code}};
+\node[comp, fill=blue!10] (lmh) at (9.2,-2.4) {\texttt{LMHandler}\\{\scriptsize threaded socket server}};
+\node[comp, fill=blue!10] (cli) at (9.2,0) {Clients\\{\scriptsize OpenAI-compatible, Anthropic, \ldots}};
+\node[comp, fill=purple!10] (jev) at (13.6,-2.4) {Typed tools\\{\scriptsize \texttt{jev\_classify}, \texttt{jev\_yesno}, \texttt{jev\_locate}, \texttt{jev\_spend}}};
+\node[comp, fill=yellow!20] (api) at (13.6,0) {Hosted models\\{\scriptsize OpenRouter: GPT-5, GPT-5-mini, Jev}};
+\node[comp, fill=gray!10] (log) at (0,-2.4) {JSONL logger\\{\scriptsize per-iteration trace}};
+\node[comp, fill=gray!10] (vis) at (0,-4.6) {Trajectory visualizer\\{\scriptsize Next.js}};
+\draw[arr] (nb) -- node[above]{\scriptsize completion()} (rlm);
+\draw[arr] (rlm) -- node[right]{\scriptsize execute code} (env);
+\draw[arr] (env) -- node[above]{\scriptsize socket request} (lmh);
+\draw[arr] (rlm) -- node[above]{\scriptsize root calls} (cli);
+\draw[arr] (lmh) -- node[right]{\scriptsize sub-calls} (cli);
+\draw[arr] (lmh) -- (jev);
+\draw[arr] (cli) -- (api);
+\draw[arr] (jev) -- (api);
+\draw[arr] (rlm) -- node[above,sloped]{\scriptsize log iteration} (log);
+\draw[arr] (log) -- node[right]{\scriptsize .jsonl} (vis);
+\end{tikzpicture}}
+\end{center}
+\figcap{fig:comp}{Component diagram of the RLM implementation and tooling}
+
+\subsect{4.2.3 Interface Design of the Sub-call}
+The key design decision is the return type of the sub-call. Table~\ref{tab:returntypes} compares the three possible interfaces and what each lets the root do next.
+
+\tabcap{tab:returntypes}{What a sub-call returns, and what the root can do with it (adapted from \protect\cit{hochenbaum2026jev})}
+{\fontsize{10}{12}\selectfont\renewcommand{\arraystretch}{1.3}
+\noindent\begin{tabularx}{\textwidth}{|p{88pt}|X|X|X|}
+\hline
+ & \B{Free text (generative LM)} & \B{Label only} & \B{Distribution (decision model)}\\ \hline
+Parsing needed & Yes; can fail or truncate & Minimal & None\\ \hline
+Per-item confidence & Only via log-probs or resampling & No & Yes, calibrated\\ \hline
+Expected counts & No & No & Yes\\ \hline
+Abstention / escalation & Costly (repeat calls) & No & Yes, free\\ \hline
+Open-ended answers & Yes & No & No\\ \hline
+\end{tabularx}}
+
+A free-text interface is the most flexible but the hardest to program against. A distribution gives up open-ended answers. In exchange it always parses, it exposes how sure the model is about each item, and it supports expected counts, abstention, escalation and prior correction without any extra model call. Because the root keeps \texttt{llm\_query}, the design loses no flexibility. Typed tools handle per-item judgments, and text calls handle everything else.
+
+\sect{4.3 User Interface Diagrams}
+The project's user interface is the \emph{RLM trajectory visualizer} that ships with the RLM repository. It is a Next.js web application that loads a run's JSONL log and shows the root's iterations, the code it wrote, the REPL output, and every sub-call with its prompt, response and timing. We used it throughout the project to debug runs and to audit the pruning and caching experiments. Figures~\ref{fig:vishome}--\ref{fig:vissub} are screenshots from logged OOLONG runs of this project.
+
+\begin{center}
+\fbox{\includegraphics[width=0.94\textwidth]{figures/vis_home.png}}
+\end{center}
+\figcap{fig:vishome}{Visualizer home screen: log upload and a schematic of the RLM architecture (Prompt $\rightarrow$ [LM $\leftrightarrow$ REPL] $\rightarrow$ Answer)}
+
+Figure~\ref{fig:vishome} shows the landing page. The user uploads a \texttt{.jsonl} trajectory, and the right panel shows the RLM structure: a root RLM whose language model talks to a REPL environment holding \texttt{context}, with \texttt{llm\_query()} sub-calls that may themselves be RLMs at depth 1.
+
+\begin{center}
+\fbox{\includegraphics[width=0.94\textwidth]{figures/vis_trace2.png}}
+\end{center}
+\figcap{fig:vistrace}{Trajectory view of a 131k-token OOLONG run: question, final answer, summary statistics and the iteration timeline}
+
+Figure~\ref{fig:vistrace} shows a loaded trajectory of a 131k-token OOLONG question (``which of the labels is the least common?''). The header shows the root and sub-call model and the provider. The summary cards report 10 root iterations, 14 code blocks, 32 sub-LM calls and 694~s of execution. The timeline lets the user step through iterations. Each card shows the code size, input/output tokens and time, and red badges mark iterations whose code raised an error. The lower panels show the root's conversation (system prompt and messages) and the code it executed with its standard output.
+
+\begin{center}
+\fbox{\includegraphics[width=0.94\textwidth]{figures/vis_subcalls.png}}
+\end{center}
+\figcap{fig:vissub}{Sub-LM call inspection: a generative sub-call asked to label a batch of questions as a JSON array}
+
+Figure~\ref{fig:vissub} shows the sub-call panel of iteration 6 of the same run, which issued 16 generative sub-calls. The selected call asks the sub-model to classify a batch of trivia questions into the six TREC-coarse categories and to ``return ONLY a JSON array of strings in the same order''. The timeline above it records what went wrong around this step in the logged run: an earlier attempt timed out on batches of 800 questions, and a later iteration notes that the sub-models wrapped their output in markdown fences. This is the parsing fragility of generative sub-calls that typed decision sub-calls remove (Section~2.1.3).

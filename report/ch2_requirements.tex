@@ -1,0 +1,166 @@
+%================== CHAPTER 2 : REQUIREMENT ANALYSIS ==================
+\chap{2}{REQUIREMENT ANALYSIS}
+\vspace{-14pt}
+\sect{2.1 Literature Survey}
+
+\subsect{2.1.1 Related Work}
+
+\textbf{Long-context limitations.} Liu et al.\ \cit{liu2023lost} showed that LLM accuracy depends on where the relevant information sits, with a pronounced dip for evidence in the middle of long inputs. RULER \cit{hsieh2024ruler} generalised needle-in-a-haystack tests and found that the effective context of most models is well below the advertised one. Goldman et al.\ \cit{goldman2025really} argued that many ``long-context'' tasks reduce to retrieval, and that tasks with diffuse, highly dispersed information are much harder. Chroma's context-rot study \cit{hong2025contextrot} confirmed the degradation across many frontier models. OOLONG \cit{bertsch2025oolong} targets the hardest case, aggregation, where each record of a long input must be classified and the answer computed over all records. Even the strongest models score low as length grows.
+
+\textbf{Recursive Language Models.} Zhang, Kraska and Khattab \cit{zhang2025recursive,zhang2025rlmblog} proposed RLMs. The prompt becomes a variable in a REPL, the root model acts by writing code, and sub-models are called programmatically over slices of the prompt. They identify three design choices that separate RLMs from scaffolds that merely offer code execution: a symbolic handle to the prompt instead of a copy, output built in variables, and sub-calls invoked inside loops. On CodeQA, BrowseComp-Plus \cit{chen2025browsecomp}, OOLONG and the quadratic OOLONG-Pairs, a GPT-5 RLM beats the base model by wide margins (Table~\ref{tab:rlmpaper}, Chapter~5). The REPL alone (depth 0) is enough to scale past the window. Recursive sub-calls matter most on information-dense tasks such as OOLONG.
+
+\textbf{Agents, tools and memory.} RLMs build on code-as-action agents \cit{wang2024executable}, interleaved reasoning and acting \cit{yao2022react} and self-taught tool use \cit{schick2023toolformer}. They differ from memory hierarchies such as MemGPT \cit{packer2023memgpt} and from fixed summarisation trees such as MemWalker \cit{chen2023memwalker}, because the model itself manages its context through code. Retrieval-augmented generation \cit{lewis2020rag} pre-selects chunks before generation. It is cheap but struggles when evidence is spread over the whole input, as in aggregation.
+
+\textbf{Decision models and typed sub-calls.} Hochenbaum \cit{hochenbaum2026jev,hochenbaum2026rlmjev} replaced the generative sub-call of an RLM with Jev \cit{typesafe2026jev}, a decision model that returns a probability per answer of a typed question. He built four typed tools and studied how to batch hundreds of items per request. Over OOLONG from 32k to 4M tokens he found accuracy equal to a Claude Haiku~5.5 sub-call, with half the cost and one-sixth the latency at 1M tokens. Earlier, @sancheznoseke \cit{sancheznoseke2026jevrlm} used Jev as a chunk filter inside an RLM on a needle-in-a-haystack task. The typed tools also plug into \texttt{dspy.RLM} \cit{khattab2023dspy}.
+
+\textbf{Calibration, abstention and cascades.} Guo et al.\ \cit{guo2017on} showed that modern networks are often miscalibrated and proposed temperature scaling. Selective classification \cit{geifman2017selective} trades coverage for accuracy using confidence. FrugalGPT \cit{chen2023frugalgpt} routes queries through cascades of models of increasing cost. Contextual calibration \cit{zhao2021calibrate} removes label bias from few-shot predictions. All of these need per-item confidence, which a generative text interface does not expose but a decision model returns directly.
+
+\textbf{Efficiency in LLM inference.} PagedAttention and vLLM \cit{kwon2023vllm} reuse KV cache across requests with shared prefixes. GPTCache \cit{bang2023gptcache} returns stored answers for semantically similar queries. CALM \cit{schuster2022calm} exits early when the model is already confident. These works motivated our pruning and caching experiments inside the RLM (Section~5.5.6).
+
+Table~\ref{tab:litsurvey} summarises the papers surveyed by each team member.
+
+\tabcap{tab:litsurvey}{Literature survey by team member}
+{\fontsize{8.5}{10}\selectfont\renewcommand{\arraystretch}{1.12}\setlength{\tabcolsep}{3pt}
+\noindent\begin{longtable}{|p{16pt}|p{40pt}|p{36pt}|p{80pt}|p{58pt}|p{98pt}|p{52pt}|}
+\hline
+\B{S. No.} & \B{Roll Number} & \B{Name} & \B{Paper Title} & \B{Tools/ Technology} & \B{Findings} & \B{Citation}\\ \hline
+\endhead
+1 & 102316082 & Mehul Gupta & Recursive Language Models & Python REPL, GPT-5, GPT-5-mini & Storing the prompt in a REPL and recursing over slices beats direct reading and common scaffolds on inputs up to 10M+ tokens. & Zhang \textit{et al.} \cit{zhang2025recursive}\\ \hline
+2 & & & Recursive Language Models (blog) & Python, sub-LM calls & Introduces the RLM idea and the ``context as variable'' design. Notes the implementation is not tuned for efficiency. & Zhang and Khattab \cit{zhang2025rlmblog}\\ \hline
+3 & & & Jev (System One) sub-calls for RLMs & Jev, Claude Sonnet/Haiku 5.5, DSPy & Typed decision sub-calls match a generative sub-call from 32k to 1M tokens at half the cost and one-sixth the latency at 1M. & Hochenbaum \cit{hochenbaum2026jev}\\ \hline
+4 & & & Jev model documentation & Jev API, typed questions & State plus typed questions in, calibrated distributions out. Input-token pricing, free output. & TypeSafe \cit{typesafe2026jev}\\ \hline
+5 & & & Executable Code Actions Elicit Better LLM Agents & Python interpreter, LLM agents & Using code as the action space improves agent success over JSON or text actions. & Wang \textit{et al.} \cit{wang2024executable}\\ \hline
+6 & 102316066 & Vinesh Sharda & GPTCache: an open-source semantic cache for LLM applications & Embeddings, vector store & Semantic caching can avoid repeated LLM calls when queries are similar in meaning. & Bang \cit{bang2023gptcache}\\ \hline
+7 & & & Efficient Memory Management for LLM Serving with PagedAttention & vLLM, KV cache & Paged KV cache and prefix sharing raise serving throughput substantially. & Kwon \textit{et al.} \cit{kwon2023vllm}\\ \hline
+8 & & & Confident Adaptive Language Modeling & Early exit, Transformers & Exiting early on confident tokens saves compute with small quality loss. & Schuster \textit{et al.} \cit{schuster2022calm}\\ \hline
+9 & & & MemGPT: Towards LLMs as Operating Systems & Tiered memory, function calls & Paging information in and out of context extends effective memory. & Packer \textit{et al.} \cit{packer2023memgpt}\\ \hline
+10 & & & Walking Down the Memory Maze & Summary trees, interactive reading & Navigating a tree of summaries handles inputs beyond the window, but the structure is fixed. & Chen \textit{et al.} \cit{chen2023memwalker}\\ \hline
+11 & 102316063 & Sarthak Bansal & Oolong: Evaluating Long Context Reasoning and Aggregation & Synthetic and real splits, ICL datasets & Aggregation over long inputs is very hard even for frontier models, and scores fall with length. & Bertsch \textit{et al.} \cit{bertsch2025oolong}\\ \hline
+12 & & & RULER: What's the Real Context Size of Your Long-Context LMs? & Synthetic tasks & Effective context is far shorter than advertised for most models. & Hsieh \textit{et al.} \cit{hsieh2024ruler}\\ \hline
+13 & & & Lost in the Middle & Multi-document QA, key--value retrieval & Accuracy drops when the relevant span is in the middle of the context. & Liu \textit{et al.} \cit{liu2023lost}\\ \hline
+14 & & & BrowseComp-Plus & Fixed web corpus, deep-research agents & A fair, transparent corpus for multi-hop research questions over ${\sim}$1K documents. & Chen \textit{et al.} \cit{chen2025browsecomp}\\ \hline
+15 & & & $\infty$Bench & Novels, QA and MC tasks & Benchmarks beyond 100K tokens show steep accuracy loss for long-context models. & Zhang \textit{et al.} \cit{zhang2024infty}\\ \hline
+16 & 102316049 & Samaksh Singh & On Calibration of Modern Neural Networks & Temperature scaling & Modern networks are overconfident. Simple post-hoc scaling restores calibration. & Guo \textit{et al.} \cit{guo2017on}\\ \hline
+17 & & & Selective Classification for Deep Neural Networks & Confidence thresholds & Rejecting low-confidence inputs gives guaranteed risk at chosen coverage. & Geifman and El-Yaniv \cit{geifman2017selective}\\ \hline
+18 & & & FrugalGPT & LLM cascades, routing & Cascading cheap-to-expensive models can match top-model accuracy at much lower cost. & Chen \textit{et al.} \cit{chen2023frugalgpt}\\ \hline
+19 & & & Calibrate Before Use & Contextual calibration & Label-bias correction with a content-free input improves few-shot accuracy and stability. & Zhao \textit{et al.} \cit{zhao2021calibrate}\\ \hline
+20 & & & DSPy: Compiling Declarative LM Calls & LM programs, optimisers & Declarative LM pipelines can be compiled and optimised. Hosts \texttt{dspy.RLM}. & Khattab \textit{et al.} \cit{khattab2023dspy}\\ \hline
+\end{longtable}}
+
+\subsect{2.1.2 Research Gaps of Existing Literature}
+The survey shows that the long-context literature mainly measures \emph{whether} models fail on long inputs \cit{liu2023lost,hsieh2024ruler,bertsch2025oolong}, and the RLM literature shows \emph{that} recursion fixes much of it \cit{zhang2025recursive}. Neither asks how to make the recursion cheap. The efficiency literature \cit{kwon2023vllm,bang2023gptcache,schuster2022calm} targets single-model serving and does not test whether RLM traces contain reusable work. The calibration and cascade literature \cit{guo2017on,geifman2017selective,chen2023frugalgpt,zhao2021calibrate} assumes access to per-item confidence, which generative sub-calls hide. The one study of decision-model sub-calls \cit{hochenbaum2026jev} used small samples without intervals, a single root model family, and a CLI-served baseline with extended thinking on. These gaps, listed in Section~1.3, define the contribution of this project.
+
+\subsect{2.1.3 Detailed Problem Analysis}
+To see where an RLM spends its budget, consider a typical OOLONG question: ``is label \emph{location} more common, less common or as common as label \emph{entity}?'' over $N$ records. The root model spends a few turns peeking at the head and tail of the context, then writes a program that splits the records and asks a sub-model to label each one. The cost has three parts:
+\begin{enumerate}[leftmargin=18pt]
+\item \textbf{Root turns.} Each turn re-reads the growing history of code and truncated outputs. With a decision-model sub-call the root accounted for about 86\% of the bill at 32k tokens \cit{hochenbaum2026jev}, so root efficiency matters.
+\item \textbf{Sub-call volume.} A generative sub-call labels a batch by producing text. At 1M tokens the Haiku-sub-call RLM needed about 144 sub-calls per question \cit{hochenbaum2026jev}. In our replication, one counting question alone triggered 1{,}605 GPT-5-mini calls and took over 32 minutes.
+\item \textbf{Parsing and recovery.} Batched text output must be parsed. In 5 of 15 batched Haiku runs at 32k the first pass came back incomplete (760--786 of 787 items labelled), and three roots carried on with items missing \cit{hochenbaum2026jev}. Our own logged trajectories show sub-calls returning JSON wrapped in markdown fences and batches timing out (Figure~\ref{fig:vissub}).
+\end{enumerate}
+A decision-model sub-call attacks parts~2 and~3 directly. One request carries hundreds of typed questions, billed once for the shared state with free output. The returned distribution always parses. Part~1 is reduced indirectly, because fewer turns are spent on recovery and re-asking.
+
+\subsect{2.1.4 Survey of Tools and Technologies Used}
+\tabcap{tab:toolsurvey}{Survey of tools and technologies}
+{\fontsize{10}{11.5}\selectfont\renewcommand{\arraystretch}{1.2}
+\noindent\begin{longtable}{|p{110pt}|p{140pt}|p{170pt}|}
+\hline
+\B{Tool / Technology} & \B{Role in project} & \B{Reason for choice}\\ \hline
+\endhead
+Python 3.11 & All experiment code, REPL environment & Language of the RLM library and data pipeline\\ \hline
+RLM library (editable fork) & RLM loop, REPL, LM handler, logging & Reference implementation of the RLM paper. The fork adds telemetry and failed-block recovery\\ \hline
+OpenRouter API & Unified access to GPT-5, GPT-5-mini, DeepSeek and Jev 1.13/1.14 & One OpenAI-compatible endpoint and billing for all models\\ \hline
+GPT-5 / GPT-5-mini & Root model / generative sub-call (replication) & Same pairing as the RLM paper, so results are comparable\\ \hline
+Claude Sonnet 5.5 / Haiku 5.5 & Root / generative sub-call (Hochenbaum study) & Strong root model and a cheap, fast generative baseline\\ \hline
+Jev (TypeSafe) & Typed decision sub-call & Calibrated distributions, batching, input-only pricing\\ \hline
+DSPy (\texttt{dspy.RLM}) & Alternative RLM harness & Checks that typed tools work in a second harness\\ \hline
+Hugging Face \texttt{datasets} & OOLONG-synth loading and Arrow storage & Standard dataset format of the benchmark release\\ \hline
+Jupyter notebooks & Run configuration and result capture & Keeps configuration, logs and outputs together for each experiment\\ \hline
+Next.js / React visualizer & Inspection of JSONL trajectories & Ships with the RLM repository; shows iterations, code and sub-calls\\ \hline
+NumPy / pandas / matplotlib & Statistics and plots & Bootstrap, permutation tests, figures\\ \hline
+Git / GitHub & Version control and collaboration & Branch-per-experiment workflow\\ \hline
+\LaTeX\ (pgfplots, TikZ) & Paper and report & Reproducible figures and tables\\ \hline
+\end{longtable}}
+
+\subsect{2.1.5 Summary}
+Our work builds directly on the RLM \cit{zhang2025recursive} and on the decision-model sub-call study of Hochenbaum \cit{hochenbaum2026jev}. It differs from the RLM paper by targeting efficiency, not capability, and by changing the type of the sub-call, not the model behind it. It differs from the Hochenbaum study in three ways. It re-analyses the released results with paired statistics instead of means alone. It assesses threats to validity such as post-hoc thresholds and baseline confounds. It replicates the main comparison with a different root model family and context length. Unlike the caching and early-exit literature, it measures whether RLM traces actually contain reusable work, and finds that, in our runs, they mostly did not.
+
+\sect{2.3 Software Requirements Specification}
+
+\subsect{2.3.1 Introduction}
+\subsubsect{2.3.1.1 Purpose}
+This SRS, structured after IEEE Std 830-1998 \cit{ieee830}, specifies the requirements of the experimental system built in this project: an RLM evaluation environment that can run a long-context benchmark with interchangeable sub-call back-ends (generative LLM or typed decision model), log every trajectory, and report accuracy, cost, latency and sub-call counts.
+
+\subsubsect{2.3.1.2 Intended Audience and Reading Suggestions}
+The document is meant for the project mentors and evaluation panel, for researchers who wish to reproduce or extend the experiments, and for developers who maintain the RLM fork. Readers interested only in results may skip to Chapter~5. Those who want to reproduce runs should read Sections~2.3.3 and~5.1.
+
+\subsubsect{2.3.1.3 Project Scope}
+The system covers dataset preparation (OOLONG-synth TREC-coarse), RLM execution with a depth-1 root, pluggable sub-call back-ends, scoring with the OOLONG metric, cost and latency accounting, JSONL logging and visual inspection. It does not cover model training, a public web service, or recursion beyond depth 1.
+
+\subsect{2.3.2 Overall Description}
+\subsubsect{2.3.2.1 Product Perspective}
+The system is a research harness composed of existing components, shown in Figure~\ref{fig:deploy}. The researcher configures a run in a notebook. The notebook loads the dataset and calls the RLM library, which starts a local REPL and an LM handler. The LM handler forwards root and sub-call requests to hosted model APIs through OpenRouter. Trajectories are written as JSONL and inspected in the visualizer.
+
+\subsubsect{2.3.2.2 Product Features}
+\begin{itemize}[leftmargin=14pt]
+\item \textbf{F1 -- Dataset preparation:} generate and sub-sample OOLONG-synth windows at 16k--131k tokens and load them by split and length.
+\item \textbf{F2 -- RLM execution:} run a root model over a REPL that holds the context, with configurable root model, sub-call model, maximum iterations (default 10) and depth (default 1).
+\item \textbf{F3 -- Pluggable sub-calls:} generative \texttt{llm\_query}/\texttt{llm\_query\_batched}, or typed tools \texttt{jev\_classify}, \texttt{jev\_yesno}, \texttt{jev\_locate}, \texttt{jev\_spend}.
+\item \textbf{F4 -- Budget control:} a hard per-run dollar cap enforced by the tools.
+\item \textbf{F5 -- Scoring:} exact match for labels, users and dates; partial credit $0.75^{|y-\hat{y}|}$ for counts.
+\item \textbf{F6 -- Telemetry:} per-run cost, latency, root iterations, sub-call counts, duplicate-prompt counts.
+\item \textbf{F7 -- Trajectory logging and visualisation:} JSONL logs per run, viewable as an iteration timeline with code, outputs and sub-calls.
+\end{itemize}
+
+\subsect{2.3.3 External Interface Requirements}
+\subsubsect{2.3.3.1 User Interfaces}
+The researcher interacts through (i) Jupyter notebooks with a single configuration cell (API key loaded from \texttt{.env}, \texttt{SELECTED\_MODEL}, \texttt{SUBCALL\_MODEL}, \texttt{MAX\_ITERATIONS}, \texttt{MAX\_DEPTH}, \texttt{SPLIT}, \texttt{DATASET\_PATH}) and printed summary tables, and (ii) the browser-based trajectory visualizer (Section~4.3).
+
+\subsubsect{2.3.3.2 Hardware Interfaces}
+No special hardware is required. All models are hosted. A laptop with 8~GB RAM, a modern CPU and a stable internet connection is enough. Contexts of several million characters are held in memory as Python strings.
+
+\subsubsect{2.3.3.3 Software Interfaces}
+Python 3.11 with the editable RLM fork; the OpenRouter Chat Completions API (OpenAI-compatible); the TypeSafe Jev API (directly or via OpenRouter); Hugging Face \texttt{datasets}; Node.js 18+ for the visualizer; and a \LaTeX\ distribution for documentation.
+
+\subsect{2.3.4 Other Non-functional Requirements}
+\subsubsect{2.3.4.1 Performance Requirements}
+A run must finish within the root iteration limit. Each sub-call back-end must report token usage so that cost can be computed. Typed sub-calls must accept at least 250 items per request. Spend per run must not exceed the configured cap.
+
+\subsubsect{2.3.4.2 Safety Requirements}
+Code written by the root runs in a sandboxed local REPL with a restricted namespace. A failed code block must not destroy variables already computed, so partial results are kept and the run can continue. Runs must stop cleanly when the budget, time or token limit is reached.
+
+\subsubsect{2.3.4.3 Security Requirements}
+API keys are read only from environment variables or \texttt{.env} and are never hard-coded or printed. A previously hard-coded key was found in a notebook and removed, and notebook outputs are checked for leaked keys before commits. Logs are filtered so that sensitive keys are not written to JSONL.
+
+\sect{2.4 Cost Analysis}
+The project used no paid hardware or software licences. All tools are open source or free for academic use. The only direct cost is hosted model usage, billed per token. Table~\ref{tab:cost} lists the recorded spend of the main documented runs.
+
+\tabcap{tab:cost}{Recorded model-usage cost of the main documented runs}
+{\fontsize{10}{11.5}\selectfont\renewcommand{\arraystretch}{1.25}
+\noindent\begin{tabularx}{\textwidth}{|p{150pt}|X|p{70pt}|}
+\hline
+\B{Item} & \B{Basis} & \B{Cost (USD)}\\ \hline
+Replication, GPT-5-mini arm & 5 questions, 65{,}536 tokens, GPT-5 root & 1.672\\ \hline
+Replication, Jev arm & Same 5 questions, Jev 1.14 sub-calls & 0.675\\ \hline
+Hochenbaum study (reference) & All reported runs, list price, as stated in the article & $\approx$\,7 (Jev) + $\approx$\,113 (Claude)\\ \hline
+Jev unit price & Per million input tokens; output free \cit{typesafe2026jev} & 0.042\\ \hline
+Software, hardware, licences & Open-source stack on personal laptops & 0\\ \hline
+\end{tabularx}}
+
+Two observations follow. First, for this class of task the decision-model sub-call is cheap enough that the \emph{root} dominates the bill: in the Jev arm, cost comes mainly from GPT-5 root turns. Second, deduplication by the root makes cost nearly flat in context length on OOLONG. At 1M and 4M tokens the records collapse to the same 4{,}151 unique questions, and labelling them all cost about four cents \cit{hochenbaum2026jev}. This flatness is partly a property of OOLONG's construction and should not be extrapolated to corpora without repetition (Section~5.6).
+
+\sect{2.5 Risk Analysis}
+\tabcap{tab:risk}{Risk analysis}
+{\fontsize{10}{11.5}\selectfont\renewcommand{\arraystretch}{1.2}
+\noindent\begin{longtable}{|p{110pt}|p{45pt}|p{45pt}|p{215pt}|}
+\hline
+\B{Risk} & \B{Likelihood} & \B{Impact} & \B{Mitigation}\\ \hline
+\endhead
+API credit exhaustion mid-run & High & High & Hard per-run spend cap. Paired design so partial runs can be dropped as whole pairs. Report incomplete runs as such.\\ \hline
+Small samples hide real differences & High & High & Paired tests, bootstrap intervals and Wilson intervals. Claim direction only, not parity.\\ \hline
+Provider throttling and timeouts & Medium & Medium & Batching, retries with back-off, concurrency limits.\\ \hline
+Root writes malformed or failing code & Medium & Medium & Failed-block recovery keeps completed variables. Iteration limit stops loops.\\ \hline
+Silent parsing failures in text sub-calls & Medium & High & Typed sub-calls. Count check of returned labels against items sent.\\ \hline
+Over-claiming an optimisation & Medium & High & Audit every reuse or pruning event against logs before reporting. Report failures as failures.\\ \hline
+Leaked API keys & Low & High & \texttt{.env} only. Scan notebook outputs before commit.\\ \hline
+Model updates behind a fixed name & Low & Medium & Run paired arms close together in time. Record model identifiers in logs.\\ \hline
+\end{longtable}}

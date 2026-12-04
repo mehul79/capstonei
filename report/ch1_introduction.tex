@@ -1,0 +1,146 @@
+%================== CHAPTER 1 : INTRODUCTION ==================
+\chap{1}{INTRODUCTION}
+\vspace{-14pt}
+\sect{1.1 Project Overview}
+
+Large language models (LLMs) are increasingly asked to work over very long inputs: whole contracts, research corpora, codebases, months of logs or chat history. Vendors now advertise context windows of hundreds of thousands to millions of tokens. Advertised capacity, however, is not usable capacity. Accuracy drops when the relevant span sits in the middle of the input \cit{liu2023lost}. The effective context of many models is far shorter than the advertised one \cit{hsieh2024ruler}, and the drop gets worse as tasks become more complex than simple retrieval \cit{goldman2025really,hong2025contextrot}. The hardest case is \emph{aggregation}. The answer depends on nearly every line of the input, so each record needs a semantic judgment and the final answer needs exact arithmetic over all of them. The OOLONG benchmark was built to measure exactly this \cit{bertsch2025oolong}.
+
+Recursive Language Models (RLMs) \cit{zhang2025recursive,zhang2025rlmblog} address the problem at inference time, without retraining. An RLM is not a new model. It is a loop that wraps an existing model with a persistent Python REPL. The long input is loaded into the REPL as a string variable and never enters the model's own chat history. The \emph{root} model sees only the question and a handle to the context. It writes code to peek at the context, split it, filter it with regular expressions, and call \emph{sub-models} on pieces of it from inside that code. The final answer is built in a REPL variable and returned. With GPT-5 as the root, the RLM authors report large gains over direct reading and over common long-context scaffolds on inputs far beyond the model's window \cit{zhang2025recursive}.
+
+This capstone set out to understand, reproduce, evaluate and then make the RLM cheaper and faster. Over the project we tried several ways to lower cost. Two families, pruning and caching of sub-calls, did not produce reliable improvements, and we report them honestly as failed experiments (Section~5.5.6). The direction that did work came from changing \emph{what a sub-call returns}. On aggregation tasks almost every sub-call is a decision about a single item, for example ``what kind of answer does this question expect?''. The standard RLM serves these decisions with a generative LLM whose free-text output must be parsed, and whose confidence is lost. Following the study of Hochenbaum \cit{hochenbaum2026jev,hochenbaum2026rlmjev}, which our research paper \cit{ourpaper} reviews, consolidates, re-analyses and replicates, we place a \emph{decision model}, Jev \cit{typesafe2026jev}, in the sub-call position. Jev returns a calibrated probability for every admissible answer of a typed question and generates no text. The rest of this report describes that work, its results and its limits.
+
+\subsect{1.1.1 Technical Terminology}
+\begin{itemize}[leftmargin=14pt]
+\item \textbf{Context window:} the maximum number of tokens a model can attend to in one call.
+\item \textbf{Context rot:} the measurable loss of recall and reasoning accuracy as the input grows, even inside the advertised window \cit{hong2025contextrot,hsieh2024ruler}.
+\item \textbf{Recursive Language Model (RLM):} an inference-time scaffold in which a root LM interacts with a long input stored in a REPL variable and delegates work to sub-models through code \cit{zhang2025recursive}.
+\item \textbf{REPL (Read--Evaluate--Print Loop):} a persistent Python interpreter. Variables survive across the root model's turns, and only truncated output is shown back to the root.
+\item \textbf{Root model:} the LM that drives the RLM loop by writing code each turn.
+\item \textbf{Sub-call (child call):} a model call issued from inside the root's code on a slice of the context, for example \texttt{llm\_query}.
+\item \textbf{Depth:} the recursion level of the RLM. At depth 1 the sub-calls are plain models. At greater depths they are themselves RLMs.
+\item \textbf{\texttt{FINAL} / \texttt{FINAL\_VAR}:} the tags with which the root returns its answer directly or from a named REPL variable.
+\item \textbf{Generative sub-call:} a sub-call served by a text-generating LLM (for example GPT-5-mini or Claude Haiku~5.5) whose answer must be parsed from text.
+\item \textbf{Decision model / ``System One'' model:} a model that answers typed questions (yes/no, multiple choice, scores) with a probability distribution over the admissible answers, without generating text. The name borrows Kahneman's fast, intuitive ``System One'' \cit{kahneman2011}.
+\item \textbf{Jev:} the decision model released by TypeSafe and used in this project, priced per input token with free output \cit{typesafe2026jev}.
+\item \textbf{Typed sub-call:} a sub-call whose signature fixes the admissible answers, for example \texttt{jev\_classify(items, labels)}.
+\item \textbf{Calibration:} a model is calibrated if its stated confidence matches its observed accuracy \cit{guo2017on}.
+\item \textbf{Abstention / selective prediction:} declining to answer when confidence is low, trading coverage for accuracy \cit{geifman2017selective}.
+\item \textbf{Escalation / cascade:} sending only the uncertain items to a more expensive model \cit{chen2023frugalgpt}.
+\item \textbf{OOLONG:} a benchmark of aggregation questions (most common label, counts per user, changes over time) over long inputs built from classification datasets such as TREC \cit{bertsch2025oolong,li2002trec}.
+\item \textbf{Live run / fixed-program run:} in a live run the root writes its own program. In a fixed-program run the same labelling program is applied with a given sub-call model, which isolates the sub-call model's accuracy.
+\end{itemize}
+
+\subsect{1.1.2 Problem Statement}
+RLMs make very long inputs tractable, but their cost and latency are dominated by the many sub-calls they issue. On an aggregation question the root typically partitions thousands of records and asks a generative sub-model to label each one. This has three costs. First, every label is produced by text generation. That is slow, it is billed per output token, and on long inputs it multiplies into hundreds or thousands of calls per question. Second, the root must parse free text, and parsing can fail silently when a batch comes back incomplete or wrapped in unexpected formatting. Third, the sub-model's confidence about each label is discarded, so the root cannot tell a firm answer from a guess. The problem this project addresses is: \emph{how can the computational cost and latency of an RLM on long-context aggregation tasks be reduced without losing the accuracy advantage it holds over direct reading?}
+
+\subsect{1.1.3 Goal}
+The goal is an RLM configuration that answers long-context aggregation questions with accuracy comparable to the standard (generative sub-call) RLM, at clearly lower monetary cost, latency and number of sub-calls. It should be evaluated honestly against both the standard RLM and direct reading by an LLM.
+
+\subsect{1.1.4 Solution}
+The solution is to change the sub-call's return type. Per-item judgments are delegated through typed tools (\texttt{jev\_classify}, \texttt{jev\_yesno}, \texttt{jev\_locate}, \texttt{jev\_spend}) to a decision model. The model returns a probability distribution per item, accepts hundreds of items in one request, and bills only input tokens. The root keeps a generative sub-call for anything that truly needs text. The distribution always parses. It can be summed into expected counts, and it enables abstention, escalation and label-bias correction at no extra model cost. The solution is evaluated using (i) the results of the Hochenbaum study, consolidated and re-analysed in our paper with paired statistics, and (ii) our own independent paired replication with a different root model and context length.
+
+\sect{1.2 Need Analysis}
+Long-context workloads are becoming the norm rather than the exception. Legal review, scientific literature synthesis, analysis of large codebases, customer-support history and agent memory all produce inputs of hundreds of thousands of tokens. Larger windows alone do not solve these tasks. On OOLONG, frontier models reading the whole context score far below perfect, and scores fall further as the context grows \cit{bertsch2025oolong}. In the study we build on, Claude Sonnet~5.5 reading the full context dropped from 0.76 at 32k tokens to 0.53 at 131k, and a smaller model fell to 0.05 \cit{hochenbaum2026jev}.
+
+RLMs recover much of this accuracy. Zhang et al.\ report that a depth-1 GPT-5 RLM scores 56.0 on OOLONG at 131k, against 44.0 for GPT-5 reading directly \cit{zhang2025recursive}. The authors note, however, that their implementation is not tuned for efficiency. Sub-calls are synchronous and numerous, and per-query cost and latency vary widely. For an RLM to be practical, especially for students, small organisations and public-sector users with tight budgets, the cost of each long-context question must be predictable and low. Any work that lowers RLM cost and latency without losing accuracy therefore directly widens access to reliable long-document analysis. A cheaper, faster sub-call also means less compute and energy per answered question (Section~6.3).
+
+\sect{1.3 Research Gaps}
+From the literature reviewed in Chapter~2 we identified the following gaps:
+\begin{enumerate}[leftmargin=18pt]
+\item \textbf{The sub-call's return type is unstudied.} The RLM work treats sub-calls as generative text calls \cit{zhang2025recursive}. Prior work on agents and tool use \cit{schick2023toolformer,wang2024executable,yao2022react} does not ask what a delegated judgment \emph{should return}, or whether a typed, probabilistic return value improves the cost and reliability of the scaffold.
+\item \textbf{RLM efficiency is unoptimised.} The original RLM authors state that sub-calls are blocking and that no efficiency mechanisms are used \cit{zhang2025recursive}. There is little published measurement of RLM cost, latency and sub-call counts against matched baselines.
+\item \textbf{Calibrated confidence is not used inside long-context scaffolds.} Calibration \cit{guo2017on}, selective prediction \cit{geifman2017selective}, cascades \cit{chen2023frugalgpt} and prior correction \cit{zhao2021calibrate} are well studied for single models, but they have not been put to work inside recursive long-context scaffolds, where a text-only interface hides confidence.
+\item \textbf{Evaluations are small and unpaired.} Long-context scaffold studies often report means over a few dozen questions without intervals or paired tests \cit{hochenbaum2026jev}. That makes it hard to tell real differences from noise and to judge claims of accuracy parity.
+\item \textbf{Results come from a single model family.} Results for decision-model sub-calls came from one root model (Claude Sonnet~5.5) and one set of context lengths \cit{hochenbaum2026jev}. Whether the cost and latency gains carry over to other roots and lengths had not been tested.
+\item \textbf{Exact and semantic reuse of sub-calls is untested in RLMs.} Prompt and semantic caching help in LLM serving \cit{kwon2023vllm,bang2023gptcache}, and early exit helps at the model level \cit{schuster2022calm}. Whether RLM sub-call traces actually contain reusable or prunable work had not been measured. Our negative results address this gap (Section~5.5.6).
+\end{enumerate}
+
+\sect{1.4 Problem Definition and Scope}
+\textbf{Problem definition.} Given a long input $C$ (from 16k to over 1M tokens) and an aggregation question $q$ about it, produce the answer $a$ using a root LM whose own context never holds $C$. Minimise the total monetary cost, end-to-end latency and number of sub-calls, while keeping the OOLONG score comparable to a standard generative-sub-call RLM.
+
+\textbf{In scope:}
+\begin{itemize}[leftmargin=14pt]
+\item Reproducing the depth-1 RLM loop on the OOLONG-synth TREC-coarse split, with the trimmed data pipeline maintained in this repository.
+\item Evaluating the RLM against direct reading by an LLM.
+\item Typed decision-model sub-calls (Jev): consolidating the results of the Hochenbaum study, statistically re-analysing them, and independently replicating them with a GPT-5 root at 65{,}536 tokens.
+\item Exploratory experiments on pruning, caching and confidence-gated hybrids, reported as negative results.
+\item Qualitative exploration of applications, in particular long legal documents.
+\end{itemize}
+\textbf{Out of scope:} training or fine-tuning models, recursion deeper than depth 1, building a production service, and quantitative claims for application domains beyond the benchmarks.
+
+\sect{1.5 Assumptions and Constraints}
+\tabcap{tab:assumptions}{Assumptions of the project}
+{\fontsize{10}{11.5}\selectfont\renewcommand{\arraystretch}{1.2}
+\noindent\begin{longtable}{|c|p{390pt}|}
+\hline
+\B{S. No.} & \centering\B{Assumptions}\tabularnewline \hline
+\B{1} & Hosted model APIs (OpenRouter, Anthropic, TypeSafe) are available, and their published per-token prices are the prices actually charged. Recorded cost is computed from the token usage returned by the provider.\\ \hline
+\B{2} & The OOLONG-synth TREC-coarse questions are representative of long-context aggregation workloads in which each record needs a per-item semantic judgment.\\ \hline
+\B{3} & Model behaviour is stationary over the experiment period. A provider does not silently change the model behind a fixed model identifier between paired runs.\\ \hline
+\B{4} & The numbers reported in the Hochenbaum study and its released \texttt{results/} files are faithful records of the runs described, so they can be re-analysed with paired statistics.\\ \hline
+\B{5} & For the replication, both arms see the same questions, contexts, root model, controller and execution rules, so differences come from the sub-call configuration.\\ \hline
+\end{longtable}}
+
+\tabcap{tab:constraints}{Constraints of the project}
+{\fontsize{10}{11.5}\selectfont\renewcommand{\arraystretch}{1.2}
+\noindent\begin{longtable}{|c|p{390pt}|}
+\hline
+\B{S. No.} & \centering\B{Constraints}\tabularnewline \hline
+\B{1} & \textbf{Budget.} All experiments were paid for with student API credits. Runs carried a hard spend cap (\$3 per run in the replication), which limited the number of questions and repeated trials.\\ \hline
+\B{2} & \textbf{Sample size.} Because of cost, most comparisons rest on 20 or fewer questions (5 paired questions in our replication), so accuracy differences of 0.1--0.2 cannot be ruled out.\\ \hline
+\B{3} & \textbf{Provider reliability.} Credit exhaustion, rate limits and throttling interrupted several runs (14 of 20 arm runs in one gated design), and Jev throttled below its documented request rate.\\ \hline
+\B{4} & \textbf{Non-determinism.} LLM roots and Jev are not perfectly deterministic. Accuracies move by a few tenths of a point between identical runs.\\ \hline
+\B{5} & \textbf{Long runtimes.} Some generative-sub-call RLM runs took over 30 minutes per question, which limited how many configurations could be tried.\\ \hline
+\end{longtable}}
+
+\sect{1.6 Standards}
+\begin{itemize}[leftmargin=14pt]
+\item \textbf{IEEE Std 830-1998} \cit{ieee830}: structure of the Software Requirements Specification in Section~2.3.
+\item \textbf{PEP 8 / Python packaging (PEP 517/660):} code style of the RLM fork, which is installed in editable mode (\texttt{pip install -e ./rlm}).
+\item \textbf{OpenAI-compatible Chat Completions API:} the interface used to reach all hosted models through OpenRouter \cit{openrouter}.
+\item \textbf{JSON / JSON Lines (RFC 8259):} the format of every trajectory log and result file, consumed by the trajectory visualizer.
+\item \textbf{Statistical reporting practice:} paired comparisons, percentile bootstrap intervals \cit{efron1979}, sign-flip permutation tests and Wilson score intervals \cit{wilson1927} for binary outcomes.
+\item \textbf{IEEE citation style} for references, as required by the report template.
+\end{itemize}
+
+\sect{1.7 Objectives}
+The objectives approved for the project are:
+\begin{enumerate}[leftmargin=18pt]
+\item To explore strategies that let language models with smaller context limits process very long inputs accurately.
+\item To study and replicate the Recursive Language Model (RLM), which breaks a long input into parts and solves them through recursive model calls.
+\item To evaluate the RLM against direct use of a language model on standard long-context benchmarks.
+\item To optimize the original RLM through techniques such as pruning and caching, reducing cost, time and token usage.
+\item To test alternatives to text-generating models within the RLM, such as decision models like Jev, for simpler sub-tasks.
+\item To achieve similar levels of accuracy on the benchmarks with our optimizations applied.
+\item To identify real-world applications that need long-context processing, such as legal, medical, research or large-codebase analysis.
+\end{enumerate}
+Section~5.7 states, for each objective, how far it was met, including those that were explored but not achieved.
+
+\sect{1.8 Methodology Used}
+The project followed an iterative, evidence-first research methodology in five phases:
+\begin{enumerate}[leftmargin=18pt]
+\item \textbf{Study and reproduction.} Study the RLM paper and engineering specification. Set up the RLM library as an editable local fork, and build the OOLONG-synth TREC-coarse data pipeline (generation, sub-sampling, scoring).
+\item \textbf{Baselines.} Run direct LLM evaluation and the standard RLM with a generative sub-call (GPT-5 root, GPT-5-mini children) on 64k-token questions, logging every trajectory.
+\item \textbf{Efficiency experiments.} Try sub-call pruning, semantic reuse, exact prompt caching and a confidence-gated hybrid. Audit each against the logged trajectories.
+\item \textbf{Typed decision sub-calls.} Study the Hochenbaum design (typed tools, batching and addressing, use of probabilities). Consolidate its results across benchmarks, re-analyse the per-question scores with paired statistics, and run an independent paired replication with a GPT-5 root at 65{,}536 tokens.
+\item \textbf{Synthesis.} Assess threats to validity, write the research paper, explore applications, and validate each objective.
+\end{enumerate}
+The investigative technique is \emph{comparative}, supported by controlled experiments (Section~3.1). Every claim compares two configurations under matched conditions.
+
+\sect{1.9 Project Outcomes and Deliverables}
+\begin{enumerate}[leftmargin=18pt]
+\item \textbf{RLM evaluation environment:} the editable RLM fork, the OOLONG-synth TREC-coarse pipeline, evaluation notebooks, and JSONL trajectory logging viewable in the trajectory visualizer.
+\item \textbf{Decision-model sub-call study:} a consolidated account of typed Jev sub-calls across OOLONG (32k--4M tokens), OOLONG-Pairs, BrowseComp-Plus, InfiniteBench and a semantic-retrieval probe.
+\item \textbf{Statistical re-analysis:} paired bootstrap intervals and permutation tests on the released per-question scores, plus a threats-to-validity assessment.
+\item \textbf{Independent replication:} a paired comparison of a GPT-5-mini RLM and a Jev RLM with a GPT-5 root at 65{,}536 tokens, showing 59.7\% lower spend and 5.6$\times$ lower mean latency at equal observed accuracy.
+\item \textbf{Research paper:} ``System One Sub-Calls for Recursive Language Models: A Review and Replication'' \cit{ourpaper}.
+\item \textbf{Documented negative results} for pruning, caching and gated delegation, and a qualitative exploration of legal-document applications.
+\end{enumerate}
+
+\sect{1.10 Novelty of Work}
+\begin{itemize}[leftmargin=14pt]
+\item The work treats the \emph{return type of a sub-call} as a design variable of the RLM. It shows that a typed, probabilistic return value, not a better text model, is what cuts cost and latency while keeping accuracy.
+\item It provides the first paired statistical re-analysis of decision-model sub-call results. It shows that the generative and decision sub-calls agree on 16--17 of 20 questions at every context length, and that the RLM's advantage over direct reading is significant only at 1M tokens against a truncated input.
+\item It replicates the cost and latency direction of the original results with a different root model family (GPT-5 instead of Claude) and a different context length (65{,}536 tokens), with the baseline served through an API and not a CLI.
+\item It contributes carefully audited negative results on pruning and caching inside RLMs. These show, for example, that semantically similar sub-call prompts can hide entirely different records, a pitfall that is not obvious from the caching literature.
+\end{itemize}

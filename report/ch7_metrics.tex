@@ -1,0 +1,116 @@
+%================== CHAPTER 7 : PROJECT METRICS ==================
+\chap{7}{PROJECT METRICS}
+\vspace{-14pt}
+\sect{7.1 Challenges Faced}
+\begin{enumerate}[leftmargin=18pt]
+\item \textbf{API budget and credit failures.} Experiments ran on limited student credits. Credit exhaustion interrupted 14 of 20 arm runs in one design and forced small sample sizes everywhere.
+\item \textbf{Long and variable runtimes.} Generative-sub-call RLM runs took up to 38 minutes for a single question, which limited iteration speed.
+\item \textbf{Non-determinism and throttling.} Root models and Jev are not fully deterministic, and provider rate limits and throttling required retries and batching.
+\item \textbf{Fragile parsing of generative output.} Sub-models returned incomplete batches, JSON wrapped in markdown fences, and timeouts on very large batches, all of which had to be detected in the trajectories.
+\item \textbf{Hidden failures in efficiency experiments.} Semantic reuse produced correct final answers while substituting answers for the wrong records. Detecting this required careful log audits.
+\item \textbf{Statistical power.} Turning 20-question and 5-question samples into honest claims required paired designs, bootstrap intervals and explicit threats-to-validity analysis.
+\item \textbf{Fast-moving field.} Models, libraries (\texttt{rlm}, DSPy) and the decision-model API changed during the project, so code and evaluation had to be kept current.
+\end{enumerate}
+
+\sect{7.2 Relevant Subjects}
+\begin{itemize}[leftmargin=14pt]
+\item \textbf{Natural Language Processing:} language models, tokenisation, text classification (TREC), long-context evaluation.
+\item \textbf{Artificial Intelligence / Machine Learning:} agents, calibration, selective prediction, cascades, model evaluation.
+\item \textbf{Probability and Statistics:} bootstrap intervals, permutation tests, Wilson intervals, resampling-based confidence.
+\item \textbf{Data Structures and Algorithms:} hashing and counting for deduplication, batching, complexity of pairwise (quadratic) tasks.
+\item \textbf{Operating Systems:} processes, threads and sockets in the LM handler; sandboxed execution of generated code.
+\item \textbf{Computer Networks:} HTTPS APIs, rate limiting, latency measurement.
+\item \textbf{Software Engineering:} version control, modular design of the RLM fork, testing, documentation (IEEE 830 SRS).
+\item \textbf{Database Management Systems:} structured result storage (JSONL, Arrow datasets) and querying for analysis.
+\end{itemize}
+
+\sect{7.3 Interdisciplinary Knowledge Sharing}
+The project combined machine learning, software engineering and statistics. It also drew on cognitive science, through the ``System One / System Two'' framing of fast decision models and slower generative models \cit{kahneman2011}, and on economics, through cost--accuracy trade-offs and budget-constrained routing. The legal-document exploration required learning how contracts are structured and how legal professionals read them. Team members shared knowledge through weekly reviews of trajectories in the visualizer, shared notebooks, and joint writing of the research paper. Each member presented their part (benchmarking, efficiency experiments, statistical analysis, applications) to the others.
+
+\sect{7.4 Peer Assessment Matrix}
+Each member rated the contribution of every member on a scale of 1 (min) to 5 (max). \R{The ratings below are placeholders to be filled in by the team.}
+
+\vspace{10pt}
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|c|c|c|c|c|}
+\cline{3-6}
+\multicolumn{2}{c|}{} & \multicolumn{4}{c|}{Evaluation of}\\ \cline{3-6}
+\multicolumn{2}{c|}{} & S1 & S2 & S3 & S4\\ \hline
+\multirow{4}{*}{\begin{tabular}{@{}c@{}}Evaluation\\By\end{tabular}} & S1 & \R{--} & \R{--} & \R{--} & \R{--}\\ \cline{2-6}
+ & S2 & \R{--} & \R{--} & \R{--} & \R{--}\\ \cline{2-6}
+ & S3 & \R{--} & \R{--} & \R{--} & \R{--}\\ \cline{2-6}
+ & S4 & \R{--} & \R{--} & \R{--} & \R{--}\\ \hline
+\end{tabular}
+\end{center}
+S1 -- Mehul Gupta (102316082), S2 -- Vinesh Sharda (102316066), S3 -- Sarthak Bansal (102316063), S4 -- Samaksh Singh (102316049).
+
+\sect{7.5 Role Playing and Work Schedule}
+\tabcap{tab:roles}{Roles and responsibilities}
+{\fontsize{10}{12}\selectfont\renewcommand{\arraystretch}{1.3}
+\noindent\begin{tabularx}{\textwidth}{|p{90pt}|p{80pt}|X|}
+\hline
+\B{Member} & \B{Role} & \B{Responsibilities}\\ \hline
+Mehul Gupta & RLM lead & RLM fork and telemetry; pruning experiments; typed decision sub-call integration; replication runs; research paper.\\ \hline
+Vinesh Sharda & Efficiency \& applications & Caching and semantic-reuse experiments and their audit; exploration of legal-document applications.\\ \hline
+Sarthak Bansal & Benchmarking & OOLONG-synth pipeline; direct-LLM and standard-RLM baselines; evaluation harness and scoring.\\ \hline
+Samaksh Singh & Analysis & Statistical re-analysis (paired bootstrap, permutation tests); comparative analysis; threats to validity; report.\\ \hline
+\end{tabularx}}
+
+Figure~\ref{fig:gantt} shows the work schedule from March to December 2026. Orange bars mark activities that were carried out but discontinued after their results were negative.
+
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\small, x=1.25cm, y=0.62cm]
+\foreach \m [count=\i from 0] in {Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec}{
+  \node[font=\sffamily\small\bfseries] at (\i+0.5, 0.8) {\m};
+  \draw[gray!30] (\i,0.3) -- (\i,-10.2);
+}
+\draw[gray!30] (10,0.3) -- (10,-10.2);
+\foreach \name [count=\k from 1] in {{Literature review: long context, RLMs, efficiency},{Study RLM; set up fork and OOLONG-synth pipeline},{Baselines: direct LLM and standard RLM},{Design pruning and caching},{Pruning / caching / semantic-reuse experiments and audit},{Confidence-gated Jev hybrid},{Exploration of legal-document applications},{Study typed decision sub-calls (Jev)},{Paired re-analysis and GPT-5 replication},{Research paper and capstone report}}{
+  \node[anchor=east, font=\sffamily\scriptsize] at (-0.15,-\k+0.5) {\k. \name};
+}
+% bars: row, start, end, style
+\foreach \r/\s/\e in {0/0/2, 1/1/3, 2/2/4, 7/7/9, 8/8/9, 9/8/10}{
+  \fill[blue!55] (\s,-\r-0.85) rectangle (\e,-\r-0.15);
+}
+\foreach \r/\s/\e in {3/3/4.5, 4/4/6, 5/5/6.5}{
+  \fill[orange!45] (\s,-\r-0.85) rectangle (\e,-\r-0.15);
+  \draw[orange!80!black] (\s,-\r-0.85) rectangle (\e,-\r-0.15);
+}
+\fill[green!45!black!35] (5,-6.85) rectangle (8,-6.15);
+\node[anchor=west, font=\sffamily\scriptsize] at (0,-11) {\tikz\fill[blue!55] (0,0) rectangle (0.4,0.2); Completed \quad \tikz\fill[orange!45] (0,0) rectangle (0.4,0.2); Carried out, discontinued (negative result) \quad \tikz\fill[green!45!black!35] (0,0) rectangle (0.4,0.2); Exploratory};
+\end{tikzpicture}}
+\end{center}
+\figcap{fig:gantt}{Work schedule, March--December 2026}
+
+\sect{7.6 Student Outcomes Description and Performance Indicators (A-K Mapping)}
+\tabcap{tab:so}{SO1--SO7 mapping for the course `UCS794 -- Capstone Project'}
+{\fontsize{10}{12}\selectfont
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.2}\noindent\begin{longtable}{|>{\centering\arraybackslash}p{28pt}|p{200pt}|p{200pt}|}
+\hline
+\rowcolor{yellow}\B{SO} & \B{SO Description} & \centering\B{Outcome}\tabularnewline \hline
+\endhead
+1.1 & Ability to identify and formulate problems related to computational domain & Identified that RLM cost and latency on long-context aggregation are dominated by generative sub-calls whose output must be parsed, and formulated the problem of reducing them without losing accuracy.\\ \hline
+1.2 & Apply engineering, science, and mathematics body of knowledge to obtain analytical, numerical, and statistical solutions to solve engineering problems. & Used probability (calibration, resampling-based confidence), statistics (paired bootstrap, permutation tests, Wilson intervals) and the OOLONG partial-credit metric to design and interpret experiments.\\ \hline
+2.1 & Design computing system(s) to address needs in different problem domains and build prototypes, simulations, proof of concepts, wherever necessary, that meet design and implementation specifications. & Built an RLM evaluation harness with pluggable generative and typed decision sub-calls, telemetry, spend caps and JSONL trajectory logging; prototyped pruning and caching variants.\\ \hline
+2.2 & Ability to analyze the economic trade-offs in computing systems. & Measured cost, latency and sub-call counts per configuration; showed 59.7\% lower spend and 5.6$\times$ lower mean latency with typed sub-calls; analysed why pruning and caching gave no savings.\\ \hline
+3.1 & Prepare and present variety of documents such as project or laboratory reports according to computing standards and protocols. & Wrote a research paper, an IEEE 830-structured SRS and this report, with reproducible figures and tables.\\ \hline
+3.3 & Able to communicate effectively with peers in well organized and logical manner using adequate technical knowledge to solve computational domain problems and issues. & Held regular trajectory reviews and mentor meetings; communicated negative results and statistical limits clearly.\\ \hline
+4.1 & Aware of ethical and professional responsibilities while designing and implementing computing solutions and innovations. & Reported failed experiments honestly, avoided over-claiming accuracy parity, credited the external study, and removed a leaked API key from shared notebooks.\\ \hline
+4.3 & Evaluate computational engineering solutions considering environmental, societal, and economic contexts. & Assessed reductions in inference compute and cost, and the safety value of calibrated abstention (Section~6.3).\\ \hline
+5.1 & Participate in the development and selection of ideas to meet established objective and goals. & Jointly evaluated pruning, caching, gated delegation and typed sub-calls, and selected typed sub-calls based on evidence.\\ \hline
+5.2 & Able to plan, share and execute task responsibilities to function effectively by creating collaborative and inclusive environment in a team. & Divided work across benchmarking, efficiency experiments, analysis and applications with a shared schedule (Figure~\ref{fig:gantt}).\\ \hline
+6.1 & Ability to perform experimentations and further analyze the obtained results. & Ran paired RLM experiments at 65{,}536 tokens and audited logged trajectories of the efficiency experiments.\\ \hline
+6.2 & Ability to analyze and interpret data, make necessary judgement(s) and draw conclusion(s). & Re-analysed released per-question scores, built a threats-to-validity matrix, and drew conclusions limited to what the samples support.\\ \hline
+7.1 & Able to explore and utilize resources to enhance self-learning. & Learned RLMs, decision models, DSPy and statistical methods from papers, blogs, open-source code and released data.\\ \hline
+\end{longtable}}
+
+\sect{7.7 Brief Analytical Assessment}
+\textbf{What worked.} The project produced a clear, replicated finding. Changing the RLM's sub-call from a generative model to a typed decision model cuts cost, latency and the number of sub-calls by large factors, at accuracy that matched the generative RLM in every comparison we could make. The finding holds across two root model families and several context lengths, and is supported by a paired re-analysis that the original study did not include.
+
+\textbf{What did not work.} Pruning, caching and a fixed confidence gate did not deliver savings. The analysis of why (sub-calls partition the input, roots already deduplicate, similar prompts hide different records) is a useful contribution in itself. The legal-document exploration was informative but did not produce a setting that exercised RLM delegation.
+
+\textbf{Limitations.} Sample sizes are small, the original baseline was confounded, and some thresholds were chosen after the fact. The accuracy-parity claim therefore remains open.
+
+\textbf{Overall.} The project met its objectives on studying, replicating and evaluating RLMs, and on testing decision-model sub-calls. It achieved the efficiency goal through a different route than originally planned. It reports the planned route (pruning and caching) as an honest negative result.

@@ -1,0 +1,239 @@
+%==============================================================
+% Capstone Report: Optimizing Recursive Language Models for Computational Efficiency
+% Built on the TIET Capstone Report Format (Dec 2025) template.
+% Compile: pdflatex main.tex  (run twice so contents, lists and references resolve)
+%==============================================================
+\documentclass[12pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.92]{helvet}
+\usepackage[letterpaper,left=95pt,right=67pt,top=72pt,bottom=72pt]{geometry}
+\usepackage{graphicx,xcolor,array,tabularx,multirow,colortbl,tikz,amssymb,amsmath}
+\usepackage{longtable,booktabs,listings,pgfplots,enumitem}
+\usepackage[none]{hyphenat}
+\usepackage{url}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\linespread{1.04}
+\renewcommand{\arraystretch}{1.0}
+\definecolor{red}{RGB}{255,0,0}
+\newcommand{\R}[1]{\textcolor{red}{#1}}
+\newcommand{\B}[1]{\textbf{#1}}
+\setlist{itemsep=2pt,topsep=4pt,parsep=0pt}
+\sloppy
+
+% ---- Right-aligned bold heading + thick black rule (front-matter & chapter pages)
+\newlength{\ruleoff}\setlength{\ruleoff}{8pt}
+\newlength{\aftergap}\setlength{\aftergap}{24pt}
+\newcommand{\pghead}[1]{%
+  \vspace*{0pt}%
+  {\raggedleft\fontsize{16}{18}\selectfont\bfseries #1\par}%
+  \vspace{5pt}\noindent\hspace*{-\ruleoff}\rule{482pt}{3pt}\par\vspace{\aftergap}}
+% ---- Centered bold section heading (as on the template's Introduction page)
+\newcommand{\sech}[1]{{\centering\fontsize{14}{16}\selectfont\bfseries #1\par}\vspace{-1pt}}
+
+% ---- Report structure macros (headings that also feed the table of contents)
+\newcommand{\chap}[2]{\clearpage\pghead{#2}\addcontentsline{toc}{section}{#1 -- #2}}
+\newcommand{\frontchap}[1]{\pghead{#1}\addcontentsline{toc}{section}{#1}}
+\newcommand{\sect}[1]{\par\vspace{12pt}\sech{#1}\vspace{6pt}\addcontentsline{toc}{subsection}{#1}}
+\newcommand{\subsect}[1]{\par\vspace{8pt}{\fontsize{12}{14}\selectfont\bfseries #1\par}\vspace{4pt}\addcontentsline{toc}{subsubsection}{#1}}
+\newcommand{\subsubsect}[1]{\par\vspace{6pt}{\fontsize{12}{14}\selectfont\bfseries\itshape #1\par}\vspace{3pt}\addcontentsline{toc}{paragraph}{#1}}
+
+% ---- Numbered table / figure captions in the template style (TABLE n: ..., FIGURE n: ...)
+\newcounter{tabno}\newcounter{figno}
+\newcommand{\tabcap}[2]{\par\vspace{8pt}\refstepcounter{tabno}\label{#1}%
+  \addcontentsline{lot}{table}{\protect\numberline{\thetabno}#2}%
+  {\centering\fontsize{10}{12}\selectfont TABLE \thetabno: #2\par}\vspace{4pt}}
+\newcommand{\figcap}[2]{\par\vspace{4pt}\refstepcounter{figno}\label{#1}%
+  \addcontentsline{lof}{figure}{\protect\numberline{\thefigno}#2}%
+  {\centering\fontsize{10}{12}\selectfont FIGURE \thefigno: #2\par}\vspace{10pt}}
+% \cit{a,b} -> [1, 2]
+\makeatletter
+\def\cit#1{[\cit@a#1,\@nil]}
+\def\cit@a#1,#2\@nil{\ref{#1}\ifx\relax#2\relax\else, \cit@a#2\@nil\fi}
+\makeatother
+
+% ---- Contents line styles: dotted leaders like the template
+\makeatletter
+\renewcommand{\l@section}[2]{\par\vspace{3pt}\noindent{\bfseries #1}\dotfill{\bfseries #2}\par}
+\renewcommand{\l@subsection}{\@dottedtocline{2}{14pt}{0pt}}
+\renewcommand{\l@subsubsection}{\@dottedtocline{3}{28pt}{0pt}}
+\renewcommand{\l@paragraph}{\@dottedtocline{4}{42pt}{0pt}}
+\renewcommand{\l@table}{\@dottedtocline{1}{0pt}{3.2em}}
+\renewcommand{\l@figure}{\@dottedtocline{1}{0pt}{3.2em}}
+\renewcommand{\numberline}[1]{\hb@xt@\@tempdima{#1\hfil}}
+\setcounter{tocdepth}{4}
+\newcommand{\inserttoc}{\@starttoc{toc}}
+\newcommand{\insertlot}{\@starttoc{lot}}
+\newcommand{\insertlof}{\@starttoc{lof}}
+\makeatother
+
+% ---- Code / pseudocode style
+\lstset{basicstyle=\ttfamily\scriptsize,frame=single,columns=fullflexible,breaklines=true,
+  keepspaces=true,showstringspaces=false,xleftmargin=4pt,xrightmargin=4pt,aboveskip=6pt,belowskip=6pt}
+
+\pagestyle{plain}
+
+\begin{document}
+\pagenumbering{gobble}
+%================== COVER PAGE (absolute positioning) ==================
+\thispagestyle{empty}
+\newgeometry{letterpaper,margin=1in}
+\begin{tikzpicture}[remember picture,overlay,shift={(current page.north west)}]
+ \def\cx{306pt}
+ \node[font=\bfseries\fontsize{18}{22}\selectfont,align=center] at (\cx,-110pt) {OPTIMIZING RECURSIVE\\LANGUAGE MODELS\\FOR COMPUTATIONAL EFFICIENCY};
+ \node[font=\bfseries\fontsize{15}{17}\selectfont] at (\cx,-185pt) {Capstone Project Report};
+ \node[font=\bfseries\fontsize{15}{17}\selectfont] at (\cx,-212pt) {End-Semester Evaluation};
+ \node[font=\bfseries\fontsize{14}{16}\selectfont] at (\cx,-262pt) {Submitted by:};
+ \node[font=\bfseries\fontsize{12}{14}\selectfont] at (\cx,-288pt) {(102316082) MEHUL GUPTA};
+ \node[font=\bfseries\fontsize{12}{14}\selectfont] at (\cx,-312pt) {(102316066) VINESH SHARDA};
+ \node[font=\bfseries\fontsize{12}{14}\selectfont] at (\cx,-336pt) {(102316063) SARTHAK BANSAL};
+ \node[font=\bfseries\fontsize{12}{14}\selectfont] at (\cx,-360pt) {(102316049) SAMAKSH SINGH};
+ \node[font=\bfseries\fontsize{14}{16}\selectfont] at (\cx,-388pt) {BE Third Year-BE CoE/CSE};
+ \node[font=\bfseries\fontsize{14}{16}\selectfont] at (\cx,-417pt) {CPG 2026-224};
+ \node[font=\fontsize{14}{16}\selectfont] at (\cx,-444pt) {Under the Mentorship of};
+ \node[font=\fontsize{14}{16}\selectfont] at (\cx,-471pt) {Dr.\ Manisha Malik};
+ \node[font=\fontsize{14}{16}\selectfont] at (\cx,-498pt) {\R{Designation}};
+ \node[font=\fontsize{14}{16}\selectfont] at (\cx,-525pt) {Dr.\ Jaspinder Kaur};
+ \node[font=\fontsize{14}{16}\selectfont] at (\cx,-552pt) {\R{Designation}};
+ \node at (\cx,-614pt) {\IfFileExists{tiet_logo.png}{\includegraphics[width=135pt,height=65pt]{tiet_logo.png}}{\fbox{\parbox[c][65pt][c]{135pt}{\centering\footnotesize tiet logo}}}};
+ \node[font=\bfseries\fontsize{13}{15}\selectfont,align=center] at (\cx,-682pt)
+   {Computer Science and Engineering Department\\Thapar Institute of Engineering and Technology\\December 2026};
+\end{tikzpicture}
+\restoregeometry
+\clearpage
+
+%================== ABSTRACT (i) ==================
+\pagenumbering{roman}
+\newgeometry{letterpaper,left=72pt,right=72pt,top=60pt,bottom=72pt}
+\setlength{\parskip}{7pt}
+\frontchap{ABSTRACT}
+\linespread{1.15}\selectfont
+Large language models (LLMs) are now sold with context windows of hundreds of thousands to millions of tokens, yet their accuracy falls well before those limits, most sharply on tasks that need a judgment about every record of a long input and exact arithmetic over all of them. Recursive Language Models (RLMs) handle such inputs at inference time. The input is stored as a variable in a persistent Python REPL, never in the model's own context window, and a root model writes code that inspects it, splits it and delegates pieces to sub-models.
+
+This project studied, reproduced and evaluated the RLM on the OOLONG long-context aggregation benchmark, and then worked on its efficiency. The central finding is about the \emph{sub-call}, the model the root delegates to. On aggregation tasks most sub-calls are per-item classification decisions, but they are usually served by a generative model whose free-text answer must be parsed and whose confidence is thrown away. Following the study of Hochenbaum, which our research paper reviews, consolidates and extends, we replaced the generative sub-call with Jev, a ``System One'' decision model that returns a calibrated probability for every admissible answer of a typed question. With a Claude Sonnet~5.5 root, an RLM with Jev sub-calls matched an RLM with Claude Haiku~5.5 sub-calls from 32k to 1M tokens. At 1M tokens it cost half as much and ran six times faster, and both RLMs clearly beat direct reading of the context at 131k and 1M tokens. The roots used the returned probabilities without being told to: they deduplicated items, summed expected counts and inspected borderline cases. The probabilities also allowed abstention on fragile answers, which raised the score on the remaining 80\% of questions from 0.79 to 0.92, and escalation of uncertain items to a larger model.
+
+Our paired re-analysis of the released per-question scores shows that the two sub-calls give identical scores on 16--17 of 20 questions at every length. Our independent replication used a different root model (GPT-5) and context length (65{,}536 tokens). In it, the decision-model RLM and a GPT-5-mini RLM each answered 4 of 5 paired questions correctly, while the decision-model arm used 59.7\% less spend, had 5.6$\times$ lower mean latency and made 52 sub-calls against 1{,}726. We also report, as negative results, our attempts to reduce RLM cost through semantic pruning, prompt caching and a confidence-gated hybrid, none of which produced a reliable improvement. Finally, we outline the application of RLMs to long legal documents, which we explored with limited success.
+
+\vspace{6pt}
+\textbf{Keywords:} Recursive Language Models, long-context reasoning, decision models, typed sub-calls, OOLONG, calibration, inference efficiency.
+\clearpage
+\linespread{1.04}\selectfont
+
+%================== DECLARATION (ii) ==================
+\frontchap{DECLARATION}
+\noindent We hereby declare that the design principles and working prototype model of the project entitled
+\emph{Optimizing Recursive Language Models for Computational Efficiency} is an authentic record of our own work carried out in the Computer Science
+and Engineering Department, TIET, Patiala, under the guidance of Dr.\ Manisha Malik and Dr.\ Jaspinder Kaur during the \R{7th} semester (2026).
+
+\vspace{35pt}
+Date:
+
+\vspace{42pt}
+\noindent{\renewcommand{\arraystretch}{1.3}\begin{tabular}{|>{\centering\arraybackslash}p{120pt}|>{\raggedright\arraybackslash}p{170pt}|>{\centering\arraybackslash}p{140pt}|}
+\hline
+\B{Roll No.} & \centering\B{Name} & \B{Signature}\\ \hline
+102316082 & Mehul Gupta & \\ \hline
+102316066 & Vinesh Sharda & \\ \hline
+102316063 & Sarthak Bansal & \\ \hline
+102316049 & Samaksh Singh & \\ \hline
+\end{tabular}}
+
+\vspace{44pt}
+{\itshape Counter Signed By:}
+
+\vspace{14pt}
+\noindent\begin{tabular}{@{}p{3.1in}l@{}}
+Mentor: & Co-Mentor:\\[26pt]
+Dr.\ Manisha Malik & Dr.\ Jaspinder Kaur\\[8pt]
+Designation: \R{\ldots} & Designation: \R{\ldots}\\
+Computer Science \& Engineering Department & Computer Science \& Engineering Department\\
+TIET, Patiala & TIET, Patiala\\
+\end{tabular}
+\clearpage
+
+%================== ACKNOWLEDGEMENT (iii) ==================
+\frontchap{ACKNOWLEDGEMENT}
+\noindent We would like to express our sincere thanks to our mentors, Dr.\ Manisha Malik and Dr.\ Jaspinder Kaur. Their guidance shaped the direction of this project. They encouraged us to report what the experiments showed, including the parts that did not work, and they were an indispensable source of technical and research advice throughout.
+
+\noindent We are also thankful to \R{<Name of the Department Head>}, Head, Computer Science and
+Engineering Department, the entire faculty and staff of the Computer Science and Engineering
+Department, and our friends who gave their time and helped us in every possible
+way towards the completion of this project. We thank Jordan Hochenbaum, whose open study of decision-model sub-calls, with public code and raw results, made our review, re-analysis and replication possible. We also thank the authors of the Recursive Language Model and OOLONG works for releasing their code and data.
+
+\noindent Lastly, we would like to thank our families for their unyielding love and encouragement.
+They always wanted the best for us, and we admire their determination and sacrifice.
+
+\vspace{30pt}
+Date:
+
+\vspace{26pt}
+\noindent{\renewcommand{\arraystretch}{1.3}\begin{tabular}{|>{\centering\arraybackslash}p{120pt}|>{\raggedright\arraybackslash}p{170pt}|>{\centering\arraybackslash}p{140pt}|}
+\hline
+\B{Roll No.} & \centering\B{Name} & \B{Signature}\\ \hline
+102316082 & Mehul Gupta & \\ \hline
+102316066 & Vinesh Sharda & \\ \hline
+102316063 & Sarthak Bansal & \\ \hline
+102316049 & Samaksh Singh & \\ \hline
+\end{tabular}}
+\clearpage
+
+%================== TABLE OF CONTENTS ==================
+\setlength{\parskip}{0pt}
+\pghead{TABLE OF CONTENTS}\vspace{-7pt}
+{\fontsize{11}{14}\selectfont\inserttoc\par}
+\clearpage
+
+%================== LIST OF TABLES ==================
+\frontchap{LIST OF TABLES}\vspace{-6pt}
+{\fontsize{11}{15}\selectfont\noindent\textbf{Table No.\hfill Caption\hfill Page No.}\par\vspace{2pt}\hrule\vspace{6pt}\insertlot\par}
+\clearpage
+
+%================== LIST OF FIGURES ==================
+\frontchap{LIST OF FIGURES}\vspace{-6pt}
+{\fontsize{11}{15}\selectfont\noindent\textbf{Figure No.\hfill Caption\hfill Page No.}\par\vspace{2pt}\hrule\vspace{6pt}\insertlof\par}
+\clearpage
+
+%================== LIST OF ABBREVIATIONS ==================
+\frontchap{LIST OF ABBREVIATIONS}\vspace{10pt}\renewcommand{\arraystretch}{1.35}
+\noindent\begin{longtable}{@{}p{0.95in}p{4.6in}}
+\hline
+\B{API} & Application Programming Interface\\ \hline
+\B{CI} & Confidence Interval\\ \hline
+\B{CLI} & Command-Line Interface\\ \hline
+\B{DSPy} & Declarative Self-improving Python (LM programming framework)\\ \hline
+\B{F1} & Harmonic mean of precision and recall\\ \hline
+\B{JSONL} & JSON Lines (one JSON object per line)\\ \hline
+\B{KV} & Key--Value (attention cache)\\ \hline
+\B{LLM / LM} & Large Language Model / Language Model\\ \hline
+\B{MNLI} & Multi-Genre Natural Language Inference (MultiNLI)\\ \hline
+\B{NIAH} & Needle In A Haystack\\ \hline
+\B{R@5} & Recall at rank five\\ \hline
+\B{RAG} & Retrieval-Augmented Generation\\ \hline
+\B{REPL} & Read--Evaluate--Print Loop\\ \hline
+\B{RLM} & Recursive Language Model\\ \hline
+\B{SO / PI} & Student Outcome / Performance Indicator\\ \hline
+\B{SRS} & Software Requirements Specification\\ \hline
+\B{TREC} & Text REtrieval Conference (question-classification dataset)\\ \hline
+\B{USD} & United States Dollar\\ \hline
+\B{WBS} & Work Breakdown Structure\\ \hline
+\end{longtable}
+\clearpage
+
+%================== MAIN MATTER ==================
+\newgeometry{letterpaper,left=95pt,right=72pt,top=60pt,bottom=72pt}\setlength{\ruleoff}{31pt}\setlength{\aftergap}{24pt}\renewcommand{\arraystretch}{1.0}\pagenumbering{arabic}
+\setlength{\parskip}{7pt}
+\linespread{1.15}\selectfont
+
+\input{ch1_introduction}
+\input{ch2_requirements}
+\input{ch3_methodology}
+\input{ch4_design}
+\input{ch5_results}
+\input{ch6_conclusions}
+\input{ch7_metrics}
+\input{appendix}
+
+\end{document}

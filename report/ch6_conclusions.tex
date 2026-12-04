@@ -1,0 +1,48 @@
+%================== CHAPTER 6 : CONCLUSIONS AND FUTURE DIRECTIONS ==================
+\chap{6}{CONCLUSIONS AND FUTURE DIRECTIONS}
+\vspace{-14pt}
+\sect{6.1 Conclusions}
+This project studied how to make Recursive Language Models cheaper and faster on long-context aggregation without giving up the accuracy that makes them worth using. We reproduced the RLM on OOLONG-synth and confirmed its central promise. Once inputs are long, a root model that reads the context through code and delegates per-item work beats a model that reads everything directly. Most clearly, at 1M tokens it beats a truncated direct reader, with statistical significance.
+
+The efficiency gain came from changing \emph{what the sub-call returns}, not from removing or reusing sub-calls. Replacing the generative sub-call with a typed decision model, which returns a calibrated distribution per item, kept accuracy level with the generative RLM in every comparison we could make. The two sub-calls agreed on 16--17 of 20 questions at each length. It halved cost and cut latency six-fold at 1M tokens in the Hochenbaum study. In our independent replication with a GPT-5 root at 65{,}536 tokens, the decision-model arm matched the GPT-5-mini arm at 4 of 5 correct, with 59.7\% less spend, 5.6$\times$ lower mean latency and 52 child calls instead of 1{,}726. The returned probabilities also proved useful in their own right. Roots used them unprompted to deduplicate, compute expected counts and check borderline items, and programs could use them to abstain on fragile answers or escalate uncertain items.
+
+Our attempts to optimise the RLM by pruning and caching sub-calls did not succeed. On aggregation tasks each sub-call covers different records, the root already removes true redundancy by deduplicating in code, and semantically similar prompts turned out to hide different data. We report these as negative results.
+
+Finally, the evidence has clear limits. Samples are small, some thresholds were chosen after the fact, and one baseline was confounded by harness and reasoning settings. The robust conclusion is the \emph{direction} of the cost and latency gain, replicated across two independent setups. Accuracy parity is consistent with the data but not established. Keep in code whatever code can do, and send a model only the judgments a pattern match cannot make. When those judgments are decisions, ask a model that returns decisions.
+
+\sect{6.2 Applications}
+Long-context processing is needed wherever a question depends on information spread across a document or collection too large to read reliably in one pass. During the project we surveyed several such domains:
+\begin{itemize}[leftmargin=14pt]
+\item \textbf{Legal:} contracts, merger agreements, regulatory filings and case files, where a single deal point or obligation may depend on clauses spread across a long document.
+\item \textbf{Research and literature review:} aggregating findings, methods or reported numbers across many papers.
+\item \textbf{Large-codebase analysis:} answering questions that depend on many files, such as where a behaviour is implemented or which modules touch a resource.
+\item \textbf{Medical records:} summarising or checking conditions across long patient histories, where per-entry judgments must be aggregated exactly.
+\item \textbf{Logs and customer-support history:} counting, classifying and tracking events over long time spans, which is structurally closest to OOLONG.
+\end{itemize}
+
+\subsect{6.2.1 Exploration of Legal Documents}
+We spent a substantial part of the project exploring how RLMs could be applied to legal contracts. Legal documents looked like a natural fit. They are long and dense, their language is precise, and the answer to a question often depends on cross-referencing definitions, exceptions and conditions that are far apart in the text. We tried several ways of framing legal analysis for an RLM, including asking about specific provisions in full-length agreements, bundling several questions over the same document, and moving to longer contracts. We also examined how a decision-model sub-call might be used for clause-level judgments.
+
+These explorations had only limited success. The tasks we framed did not exercise the recursive structure the way aggregation benchmarks do. The root model tended to read and reason over the relevant passages itself, without delegating per-clause judgments, so the setting told us little about the benefits of typed sub-calls. Legal questions also tend to need nuanced, open-ended interpretation rather than the typed, per-item decisions where decision models excel, and building reliable question sets that truly require reading across a whole contract proved hard. We therefore treat our legal work as exploratory groundwork. It showed us what a strong legal benchmark for RLMs would need: questions whose answers depend on many dispersed provisions, and per-clause judgments that can be typed. Building such a benchmark is a direction for future work, not a result of this project.
+
+\sect{6.3 Environmental, Economic and Societal Benefits}
+\textbf{Environmental.} Each generative sub-call spends compute on producing text that is then thrown away after parsing. A decision sub-call returns a distribution directly, batches hundreds of items per request and replaces dozens of generative calls. In our replication the decision-model arm made 33$\times$ fewer child calls. Fewer and lighter model calls mean less inference compute, and therefore less energy, per answered question.
+
+\textbf{Economic.} Long-document analysis is often too expensive to run routinely. Halving the cost at 1M tokens, or cutting recorded spend by 59.7\% in our replication, makes it affordable for small organisations, students and public-sector users. Because cost is dominated by the root once sub-calls are cheap, budgets also become more predictable, and the hard spend cap in the tools keeps runs bounded.
+
+\textbf{Societal.} Reliable analysis of long documents (contracts, policies, medical histories, research literature) can widen access to expertise that is now costly. The project's emphasis on calibrated confidence matters here. A system that can say ``I am not sure about this answer'' and abstain or escalate is safer to deploy than one that always answers. Our insistence on reporting failed experiments and statistical limits also supports honest communication about what AI systems can and cannot yet do.
+
+\sect{6.4 Reflections}
+The most important lesson was methodological. Our early efficiency experiments looked promising on headline numbers, but auditing the logged trajectories showed that the apparent savings rested on false matches. A correct final answer does not prove that the intermediate work was right. Logging every trajectory and inspecting it in the visualizer was what made that discovery possible. We also learned the value of paired designs and intervals. With 20 or fewer questions, means alone can suggest differences that are noise, and paired analysis showed both how closely the two sub-calls agree and how little the small samples can prove. Working with an external study and its released data taught us how much reproducibility depends on authors sharing per-question results. Finally, the project changed our view of where cost comes from in agentic systems: not only the size of the model, but the shape of each call and what it returns.
+
+\sect{6.5 Future Work}
+\begin{enumerate}[leftmargin=18pt]
+\item \textbf{Larger, pre-registered evaluations.} Run typed and generative sub-calls on hundreds of paired questions with thresholds fixed on a held-out split, to settle accuracy parity.
+\item \textbf{Judgments beyond classification.} Extend typed sub-calls to extraction, ranking and span selection with typed outputs.
+\item \textbf{Deeper recursion.} Place decision models below nested RLMs (depth $>1$) and measure where they help.
+\item \textbf{Calibrated aggregate uncertainty.} Develop error bars for counts that account for correlated item errors, not only independent resampling.
+\item \textbf{Budget-aware routing.} Let the root choose between decision and generative sub-calls under an explicit budget, using confidence to escalate.
+\item \textbf{More root families and harnesses.} Repeat the replication with open-weight roots and in \texttt{dspy.RLM}, with matched reasoning settings across arms.
+\item \textbf{A legal long-context benchmark.} Build question sets over full contracts whose answers require aggregating many dispersed provisions, so that RLM delegation is actually exercised.
+\item \textbf{Report deduplication rates.} Future benchmarks of RLM cost should report how much repetition the root can exploit, since it drives cost on OOLONG.
+\end{enumerate}
