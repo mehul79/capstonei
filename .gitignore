@@ -6,3 +6,41 @@ venv_rlm_pypi
 cache-*
 
 rlm-fork-for-pr/
+# third-party clones, downloaded article, PaperOrchestra venv
+external/
+
+# secrets & local tooling
+.env
+.claude/
+.venv-nanorlm/
+node_modules/
+
+# LaTeX build artifacts / paper-tool caches (scoped so notebook run.log files stay visible)
+docs/**/*.aux
+report/**/*.aux
+docs/**/*.bbl
+report/**/*.bbl
+docs/**/*.blg
+report/**/*.blg
+docs/**/*.fdb_latexmk
+report/**/*.fdb_latexmk
+docs/**/*.fls
+report/**/*.fls
+docs/**/*.log
+report/**/*.log
+docs/**/*.out
+report/**/*.out
+docs/**/*.synctex.gz
+report/**/*.synctex.gz
+docs/**/*.toc
+report/**/*.toc
+docs/**/*.lof
+report/**/*.lof
+docs/**/*.lot
+report/**/*.lot
+docs/**/*.bak
+report/**/*.bak
+docs/**/.verify_bib_cache.json
+report/**/.verify_bib_cache.json
+docs/**/arxiv-registry.sqlite3
+report/**/arxiv-registry.sqlite3

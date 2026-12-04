@@ -254,5 +254,5 @@ Takeaways:
   the files differ. The frozen baseline for all pruning comparisons should be
   re-run on the fork so the control matches — telemetry additions are
   non-behavioral, so v0.1.3 == v0.1.3+telemetry for the model's behavior.
-- **Exposed API key.** `sk-or-v1-41bf5c…` is live in git history (commit
+- **Exposed API key.** `sk-or-v1-REDACTED…` is live in git history (commit
   `dcd1231`); rotate it if `mehul79/capstonei` is or will be pushed anywhere.
