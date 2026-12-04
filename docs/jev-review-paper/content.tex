@@ -1,0 +1,405 @@
+% Shared body for main_author.tex (ICLR format) and main_neurips.tex (NeurIPS preprint format, as used by the RLM paper).
+% Sources: every result below is either our Jev-RLM study (first released as hochenbaum2026jev / hochenbaum2026rlmjev)
+% or is cited to the RLM paper (zhang2025recursive) and the works it cites.
+
+\begin{abstract}
+Recursive language models (RLMs) handle inputs far longer than a model's context window by storing the input in a Python REPL and letting a root model write code that slices it and delegates pieces to sub-models.
+On aggregation tasks, most of those sub-calls are decisions about single items, yet they are usually served by a generative model whose answers must be parsed from text.
+We replace the generative sub-call with Jev, a ``System One'' decision model that returns a probability for every admissible answer of a typed question, and give the root four typed tools built on it.
+With a Claude Sonnet~5.5 root on OOLONG, an RLM with Jev sub-calls matched an RLM with Claude Haiku~5.5 sub-calls from 32k to 1M tokens, and at 1M it cost half as much and ran six times faster.
+Both RLMs beat Sonnet and Haiku reading the context directly at 131k and at 1M.
+Roots used the returned probabilities without being told to, deduplicating items, summing expected counts and cross-checking borderline cases.
+The probabilities also let a program decline fragile answers (raising the score on the remaining 80\% of questions from 0.79 to 0.92), escalate uncertain items to a larger model (beating both models alone), and correct label bias with six weights.
+On BrowseComp-Plus, by contrast, the root did as well with regular expressions alone.
+Our samples are small, and we treat these results as a first pass.
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+The effective context window of a language model is shorter than its advertised one, and it shrinks as tasks grow more complex \citep{hsieh2024ruler,goldman2025really,hong2025contextrot}.
+Aggregation is a hard case: on OOLONG the answer depends on almost every line of the input, so every record needs a semantic judgment and the answer needs exact arithmetic over all of them \citep{bertsch2025oolong}.
+
+Recursive language models \citep{zhang2025recursive,zhang2025rlmblog} address this at inference time.
+The prompt is loaded into a persistent Python REPL as a variable rather than into the model's context window.
+The root model writes code that peeks into the prompt, decomposes it and calls sub-models on programmatically constructed slices, and returns its answer from a REPL variable.
+\citet{zhang2025recursive} show that this scales to inputs of more than 10M tokens and outperforms direct calls and common long-context scaffolds.
+
+On aggregation tasks, the sub-calls an RLM makes are mostly decisions.
+Answering ``is \emph{location} more or less common than \emph{entity}?'' over a few hundred questions means labeling each question and counting.
+A generative sub-call does this by returning text that the root must parse, and it discards how sure the model was about each label.
+We ask what changes when the sub-call returns a decision instead.
+
+We use Jev, a model released by TypeSafe that takes a state and a set of typed questions (yes/no, multiple choice and scores) and returns a probability distribution over the answers of each question, without generating text \citep{typesafe2026jev}.
+It is priced at \$0.042 per million input tokens, and output is free.
+Placed inside an RLM as the sub-call, it turns per-item judgments into a function with a typed signature.
+
+Our contributions are:
+\begin{enumerate}
+  \item Typed sub-call tools for RLMs, and a study of how to batch and address hundreds of items in one decision-model request (\S\ref{sec:setup}).
+  \item An analysis of how roots used the decision model, from 127 OOLONG transcripts (\S\ref{sec:behaviour}).
+  \item A comparison against a generative sub-call on OOLONG from 32k to 4M tokens, plus OOLONG-Pairs, a semantic retrieval probe, InfiniteBench and BrowseComp-Plus (\S\ref{sec:results}).
+  \item Abstention, escalation and label-bias correction built on the returned probabilities (\S\ref{sec:probs}).
+\end{enumerate}
+A preliminary version of this work, with code and raw results, was released earlier \citep{hochenbaum2026jev,hochenbaum2026rlmjev}.
+
+%=====================================================================
+\section{Background}
+\label{sec:background}
+
+\subsection{Recursive Language Models}
+Given a base model with a maximum context size, an RLM is an inference-time scaffold that treats the user prompt as part of the environment \citep{zhang2025recursive}.
+It initializes a REPL in which the prompt is a string variable and sub-model calls are functions.
+In each iteration the root model writes code, the REPL executes it, and only constant-size metadata about the output returns to the root's history.
+Iteration stops when the root sets a final-answer variable.
+\citet{zhang2025recursive} identify three design choices that separate this from scaffolds that merely offer code execution and sub-calls: the model gets a symbolic handle to the prompt instead of a copy in its window; the output is built in variables rather than generated directly; and sub-calls can be invoked programmatically, inside loops, over slices of the prompt.
+At depth 1 the sub-calls are plain models; at greater depths they are themselves RLMs.
+The scaffold builds on code-executing agents \citep{wang2024executable} in a reasoning-and-acting loop \citep{yao2022react}, and differs from memory hierarchies such as MemGPT \citep{packer2023memgpt} in that the model itself manages the context.
+
+\citet{zhang2025recursive} evaluate RLMs on S-NIAH, BrowseComp-Plus \citep{chen2025browsecomp}, OOLONG \citep{bertsch2025oolong}, a quadratic variant they call OOLONG-Pairs, and LongBench-v2 CodeQA \citep{bai2025longbench}.
+With GPT-5 as the root and GPT-5-mini for sub-calls, Table~\ref{tab:rlmpaper} reproduces their main comparison.
+They also find that the REPL alone (depth 0) is enough to scale past the context window, while recursive sub-calls matter most on information-dense tasks such as OOLONG and OOLONG-Pairs, and that RLM cost stays comparable to the base model.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Results reported by \citet{zhang2025recursive} with a GPT-5 root (Table~1 of that paper). Scores are accuracy, except OOLONG-Pairs, which is F1. Task lengths: CodeQA 23K--4.2M, BrowseComp-Plus (1K documents) 6M--11M, OOLONG 131K, OOLONG-Pairs 32K tokens.}
+\label{tab:rlmpaper}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method & CodeQA & BrowseComp+ & OOLONG & OOLONG-Pairs \\
+\midrule
+GPT-5 base model & 24.0 & 0.0 & 44.0 & 0.1 \\
+RLM, depth 0 (no sub-calls) & 58.0 & 88.0 & 36.0 & 43.9 \\
+RLM, depth 1 (GPT-5-mini sub-calls) & 62.0 & 91.3 & 56.0 & 58.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sub-Calls as Decisions}
+What a sub-call returns determines what the root can do next (Table~\ref{tab:returntypes}).
+Free text must be parsed and can come back incomplete.
+A distribution always parses, and it supports three operations that text does not: declining answers the model is unsure about, escalating uncertain items to a larger model, and rescaling labels to remove systematic bias.
+
+\begin{table}[t]
+\centering
+\small
+\caption{What a sub-call returns, and what the root can do with it.}
+\label{tab:returntypes}
+\begin{tabularx}{\linewidth}{@{}lXXX@{}}
+\toprule
+ & Free text (generative LM) & Label only & Distribution (decision model) \\
+\midrule
+Parsing needed & Yes; can fail or truncate & Minimal & None \\
+Per-item confidence & Only via log-probs or resampling & No & Yes \\
+Expected counts & No & No & Yes \\
+Abstention / escalation & Costly (repeat calls) & No & Yes, free \\
+Open-ended answers & Yes & No & No \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Setup}
+\label{sec:setup}
+
+\input{fig_rlm_jev.tex}
+\subsection{Typed Tools and Harness}
+The root is Claude Sonnet~5.5 at depth 1, so it calls plain models, not other RLMs.
+It receives four tools:
+\texttt{jev\_classify(items, labels)} returns a distribution over labels for each item;
+\texttt{jev\_yesno(items, question)} returns $P(\text{yes})$ for each item;
+\texttt{jev\_locate(docs, queries)} scores passages against queries, a windowed semantic grep;
+and \texttt{jev\_spend()} reports spend against a dollar cap that the tools enforce.
+Each call packs hundreds of items into one request and runs requests concurrently.
+Figure~\ref{fig:arch} shows the architecture.
+We run these tools in a minimal RLM harness, and they also plug into \texttt{dspy.RLM} \citep{khattab2023dspy}, where the root keeps the generative \texttt{llm\_query} for anything that needs text back (\S\ref{sec:dspy}).
+
+The generative baseline is Claude Haiku~5.5.
+In RLM runs and in direct-reading runs, Haiku was called through the Claude Code CLI with extended thinking on, which cannot be turned off there.
+
+We report two kinds of run.
+In \emph{live} runs, the root reads the question and writes its own program.
+In \emph{fixed-program} runs, the same program labels every line with the sub-call model and computes the answer in code.
+The fixed program scores 1.0 with true labels, so any gap below 1.0 comes from the sub-call model.
+
+\subsection{Batching and Addressing}
+Jev bills the state once per request, so batching many questions per request is cheap, but the layout of a batch matters (Table~\ref{tab:batching}).
+Our first layout put the records in the state as a list and asked about ``\texttt{records[17]}''.
+Accuracy fell as batches grew, because the model counts positions badly: the problem was addressing, not the state.
+Giving each record a visible identifier (\texttt{r17: ...}) and asking about \texttt{r17} held accuracy at 95--97\% up to 250 records per request.
+Placing each record inside its own question, with only shared context in the state, gave 95\% at 250 per request.
+Both working layouts cost about 221--228 tokens per record at 250 records per request, against 493 for one request per record (DSPy's built-in Jev integration works the latter way and uses 514).
+Batching thus roughly halves the tokens and needs 1/250th of the requests; a request with 250 questions returned in about 0.6\,s.
+
+Label descriptions can also move into the state, with questions carrying only label names.
+This cost 89 tokens per record, 2.6$\times$ less, but on all 4{,}151 TREC records accuracy fell from 94.4\% to 92.8\% and per-label count error rose from 8\% to 11\%.
+Dropping label descriptions entirely cost 13 points.
+Our default format therefore sends the six label descriptions in every question.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Jev accuracy on TREC labels by request layout and batch size.}
+\label{tab:batching}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Layout & 1 / request & 25 & 100 & 250 \\
+\midrule
+List in state, ask about \texttt{records[17]} & 94\% & 88\% & 34\% & 26\% \\
+Visible IDs in state, ask about \texttt{r17} & -- & -- & -- & 95--97\% \\
+Each record in its own question & -- & -- & -- & 95\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{How the Roots Used Jev}
+\label{sec:behaviour}
+
+We read 127 OOLONG transcripts.
+Every root peeks at the head of the context within its first three turns, and 101 also print the tail, because OOLONG's footer repeats the label set.
+Several behaviors appeared without any prompt asking for them.
+
+\paragraph{Deduplication.}
+In 49 of 58 runs that called \texttt{jev\_classify}, the root deduplicated items first and multiplied counts back with a \texttt{Counter}.
+At 1M tokens, 25{,}531 lines became 4{,}151 unique questions; at 4M, 102{,}158 lines became the same 4{,}151, cutting cost by 24.6$\times$.
+Deduplication also concentrates risk: about 80 acronym questions (e.g., ``What is DTMF?'') each repeat 62 to 65 times, so one unstable label moves a count by about 60.
+One root reworded its label descriptions and the abbreviation count moved from 5{,}010 to 4{,}166.
+
+\paragraph{Using the probabilities.}
+About 14 runs summed probabilities into expected counts, weighted by repeat count.
+About 13 listed borderline items (top probability under 0.6, or runner-up above 0.2) and inspected them.
+Nineteen cross-checked \texttt{jev\_classify} with a \texttt{jev\_yesno} question; one averaged the two and flagged items with combined probability between 0.3 and 0.7.
+
+\paragraph{Skipping the sub-call.}
+Nine of 67 runs never called Jev.
+Three asked which user posted most, which a \texttt{Counter} answers; six asked about a single user's 9 to 16 lines, which the root read and labeled itself.
+
+\paragraph{The generative arm.}
+With Haiku sub-calls at 32k, the root sent batches of 50 questions and parsed \texttt{N: label} lines with regular expressions.
+In 5 of 15 batched runs, the first pass came back incomplete (760 to 786 of 787 items labeled).
+Two roots re-asked, three carried on with up to 19 items missing, and one received a truncated label for 42 items.
+
+%=====================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Jev Versus Haiku as the Sub-Call Model}
+On 500 TREC questions from OOLONG's slice, labeled into six categories, a single Jev pass scored 93.6\% at \$0.0048 in 1.1\,s in total (Table~\ref{tab:results}).
+Haiku with thinking off, through the API, scored 92.0\% at \$0.0030 in 5.9\,s; Haiku with thinking on, through the CLI as in the RLM runs, scored 95.0\% at \$0.012 in 30\,s, including CLI start-up per call.
+In the shared-descriptions format, Jev labeled the same 500 for \$0.0019.
+Harder items narrow Jev's margin: on 490 TREC test questions outside OOLONG's slice Jev scored 90.8\%, and on 1{,}000 of the 1{,}721 TREC questions OOLONG left out it scored 72\% against 78\% for Haiku with thinking off.
+
+\subsection{OOLONG from 32k to 4M Tokens}
+At 32k, with 20 live questions, the Jev RLM scored 0.68 at \$0.071 and 34\,s per question, against 0.72 at \$0.073 and 57\,s for the Haiku RLM (Table~\ref{tab:results}).
+The Jev RLM was faster because one bulk call replaced about fifteen generative ones, and the root accounted for about 86\% of its bill.
+Sonnet reading the whole 32k context scored 0.76; Haiku reading it scored 0.54.
+These differences are within noise at $n=20$.
+
+Figure~\ref{fig:scaling} extends the comparison.
+Sonnet reading everything falls from 0.76 at 32k to 0.53 at 131k, at \$0.44 a question, and Haiku falls harder, to 0.05.
+At 1M (about 1.12M tokens, just over both models' windows), we truncated the input to the task header and the most recent 80\% of lines; a perfect reader of the kept lines would still score 0.75.
+Truncated Sonnet scored 0.40 at \$2.25 a question and truncated Haiku 0.10.
+The two RLMs held up: 0.66 (Jev) and 0.62 (Haiku) at 131k, and 0.70 and 0.75 at 1M.
+The Haiku RLM was cheaper at 131k (\$0.10), mostly because its roots took fewer turns.
+At 1M it needed about 144 sub-calls per question and cost twice as much as the Jev RLM and took six times as long.
+On three questions at 4M, the Jev RLM scored 0.67; a whole 4M question cost \$0.11, and labeling the 4{,}151 unique questions cost about four cents.
+Across 131k to 4M the Jev RLM cost about \$0.20 a question or less.
+We read the differences between the two RLMs as a tie at these sample sizes.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Main results. $n$ is the number of questions or items. All RLM rows use a Claude Sonnet~5.5 root. Cost is per question, except TREC rows, which give totals for all 500 items.}
+\label{tab:results}
+\footnotesize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llrll@{}}
+\toprule
+Setting & System & $n$ & Score & Cost / time \\
+\midrule
+TREC labels (OOLONG slice) & Jev, single pass & 500 & 93.6\% & \$0.0048 / 1.1\,s \\
+ & Haiku, thinking off (API) & 500 & 92.0\% & \$0.0030 / 5.9\,s \\
+ & Haiku, thinking on (CLI) & 500 & 95.0\% & \$0.012 / 30\,s \\
+\midrule
+OOLONG 32k & Sonnet reads all & 20 & 0.76 & \$0.17 / 49\,s \\
+ & Haiku reads all & 20 & 0.54 & \$0.006 / 19\,s \\
+ & RLM + Haiku & 20 & 0.72 & \$0.073 / 57\,s \\
+ & RLM + Jev & 20 & 0.68 & \$0.071 / 34\,s \\
+OOLONG 131k & Sonnet reads all & 20 & 0.53 & \$0.44 \\
+ & RLM + Haiku / + Jev & 20 & 0.62 / 0.66 & \$0.10 / $\le$\$0.20 \\
+OOLONG 1M & Sonnet, truncated & 20 & 0.40 & \$2.25 \\
+ & RLM + Haiku / + Jev & 20 & 0.75 / 0.70 & Jev: $\tfrac12$ cost, $6\times$ faster \\
+OOLONG 4M & RLM + Jev & 3 & 0.67 & \$0.11 \\
+\midrule
+OOLONG-Pairs (F1) & RLM + Jev, live & 4 & 0.77 & -- \\
+ & Fixed program, 32k / 131k & -- & 0.85 / 0.89 & -- \\
+OOLONG test split, 131k & Fixed program & -- & 0.79 & -- \\
+\midrule
+Hidden facts, 1.2M tokens & Jev / Qwen3-8B stack & 30 & R@5 100\% / 97\% & \$0.004 per query \\
+InfiniteBench, 55k--103k words & Jev selection / whole book & 20 & 90\% / 80\% & \$0.01--0.05 / \$0.08--0.39 \\
+BrowseComp-Plus & RLM + Jev / regex only & 20 & 18 / 18 correct & 14 vs.\ 2\,min \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.82\linewidth, height=5.2cm,
+  symbolic x coords={32k,131k,1M,4M}, xtick=data,
+  ymin=0, ymax=0.85, ylabel={OOLONG score}, xlabel={Context length (tokens)},
+  legend style={font=\scriptsize, at={(0.5,-0.32)}, anchor=north, legend columns=4},
+  grid=major, grid style={gray!25}, tick label style={font=\small}]
+\addplot+[mark=*, thick] coordinates {(32k,0.68) (131k,0.66) (1M,0.70) (4M,0.67)};
+\addplot+[mark=square*, thick] coordinates {(32k,0.72) (131k,0.62) (1M,0.75)};
+\addplot+[mark=triangle*, thick, dashed] coordinates {(32k,0.76) (131k,0.53) (1M,0.40)};
+\addplot+[mark=diamond*, thick, dashed] coordinates {(32k,0.54) (131k,0.05) (1M,0.10)};
+\legend{RLM + Jev, RLM + Haiku, Sonnet reads all, Haiku reads all}
+\end{axis}
+\end{tikzpicture}
+\caption{OOLONG score by context length. The 1M points for direct reading use truncated inputs. The 4M point has $n=3$; the others have $n=20$.}
+\label{fig:scaling}
+\end{figure}
+
+\subsection{OOLONG-Pairs and the OOLONG Test Split}
+On OOLONG-Pairs, live Jev RLM runs reached F1 0.77 on four questions, and the fixed program reached 0.85 at 32k and 0.89 at 131k.
+For reference, \citet{zhang2025recursive} report F1 near zero for base GPT-5 and 0.58 to 0.76 for GPT-5 RLMs; their root and sub-call models differ from ours, so the comparison is a sanity check.
+On the OOLONG test split at 131k, the fixed program scored 0.79 across eight datasets we never looked at during development, against 0.46 for always guessing the most common label.
+
+\subsection{Finding a Passage Without an Index}
+We hid 30 facts in 1.2M tokens of 19th-century novels and wrote 30 questions that share no content words with them (e.g., fact ``apothecary'', question ``chemist'').
+\texttt{jev\_locate} scores roughly 1{,}500-word windows, then lines inside the best windows.
+It placed all 30 facts in its top five, 28 at rank 1.
+A pipeline in which a Qwen3 embedding model fetches the top 100 sentences and a Qwen3 reranker re-scores them \citep{zhang2025qwen3} reached 80\%, 93\% and 97\% recall at five with 0.6B, 4B and 8B models (the 8B stack placed 29 of 30, 26 at rank 1), so a strong 8B retrieval stack is about as good as Jev here.
+A single query costs about \$0.05, almost all of it the window pass over 1.2M tokens; queries asked together share that pass, so these 30 cost about \$0.004 each.
+The window pass took 5.5\,s, and 9.6\,s with the line pass.
+
+On InfiniteBench's English multiple-choice questions \citep{zhang2024infty}, Jev selected about 8{,}000 words of evidence and Haiku answered from them.
+On books of 55k--103k words this scored 90\% against 80\% for Haiku reading the whole book (20 questions), at \$0.01--\$0.05 against \$0.08--\$0.39 per question.
+On books of 265k--352k words it scored 5 of 5 against 3 of 5, and on a 560k-word book that does not fit the window it scored 3 of 3 against 2 for Haiku on a truncated copy.
+Selection took about 80\,s per question on the shorter books and 5 to 10 minutes on the longest.
+
+\subsection{BrowseComp-Plus}
+We used 20 questions, each with about 1{,}000 documents (about 8M tokens) that are guaranteed to contain the needed evidence \citep{chen2025browsecomp}.
+The RLM with Jev tools scored 18 of 20 with a 30-turn limit and 17 of 20 with 14 turns; 11 of the 18 matched the reference exactly and Sonnet judged the other seven correct by majority of three votes.
+Sonnet with no documents and no tools scored 2 of 20.
+Removing the Jev tools did not hurt: with regular expressions alone the root also scored 18 of 20, in about 2 minutes a question instead of 14, at \$0.31 of Sonnet against \$0.24 of Sonnet plus \$0.03 of Jev.
+With Jev available, roots called \texttt{jev\_scout} about four times per question and \texttt{re.search} about eight times, and called \texttt{jev\_search} once in 20 questions.
+This matches \citet{zhang2025recursive}, whose ablation without sub-calls scored 88\% against 91\% on their 150 questions: on this task, string matching does most of the work.
+
+%=====================================================================
+\section{Using the Probabilities}
+\label{sec:probs}
+
+\paragraph{Abstaining on fragile answers.}
+We resample each line's label from its distribution, recompute the answer 60 times, and use the share that agrees as the answer's confidence.
+On 400 OOLONG test questions at 131k with the fixed program, answers with confidence above 0.95 (60\% of answers) scored 0.97, and the 101 answers at or below 0.5 scored 0.36.
+Declining the least confident 20\% raised the score on the rest from 0.79 to 0.92.
+The same resampling does not give error bars: the 90\% ranges it implies held the true count only 30\% of the time on TREC and 75\% on spam, even though the item-level calibration error was 0.02.
+Item errors are correlated, so resampling captures jitter but not shared bias; the confidence is useful for deciding which answers to trust, not for intervals on counts.
+
+\paragraph{Escalating uncertain items.}
+Jev is a fast ``System One''; Haiku can serve as ``System Two''.
+Sending only Jev's least confident items to Haiku beat both models alone (Table~\ref{tab:escalation}).
+On MultiNLI \citep{williams2017a}, escalating 12\% of items gave 91.5\%; on single-sentence negation claims, escalating 46\% gave 95.0\%; on TREC, escalating 18.6\% gave 96.3\%.
+We chose these thresholds after seeing results on the same items, so the peaks are optimistic, but the curves are flat near the top: neighboring thresholds gave 91.1\% and 91.3\% on MultiNLI and 94.7\% and 94.8\% on negation.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Escalating Jev's least confident items to Haiku~5.5.}
+\label{tab:escalation}
+\begin{tabular}{@{}lrcccc@{}}
+\toprule
+Dataset & Items & Jev & Haiku & Escalated & Combined \\
+\midrule
+MultiNLI & 3{,}497 & 89.7\% & 90.2\% & 12\% & 91.5\% \\
+Negation claims & 5{,}438 & 87.9\% & 92.6\% & 46\% & 95.0\% \\
+TREC & 4{,}151 & 94.4\% & -- & 18.6\% & 96.3\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Correcting label bias with six weights.}
+One multiplier per label, fitted on 300 labeled items and applied to the probabilities before taking the top label (the same idea as DSPy's ReAnchor optimizer), corrects Jev's systematic preferences; example weights were 0.1 for descriptions, 0.25 for entities and 2 for people.
+On OOLONG's TREC tasks, with the 300 fitting items removed from the test contexts, per-label count error fell from 7.9\% to 2.6\% and the score rose from 0.75 to 0.81.
+The gain came from shorter contexts: at 131k the score moved from 0.71 to 0.69.
+With the shared-descriptions format, count error fell from 11.4\% to 2.2\% and the 131k score rose from 0.69 to 0.81.
+The fit is sensitive to format and data: fitted through DSPy's request format, it dropped accuracy to 87\% on our data, and fitted on TREC questions outside OOLONG's slice it lowered the 131k score.
+
+%=====================================================================
+\section{Using It with dspy.RLM}
+\label{sec:dspy}
+
+DSPy 3.4 added native Jev support and the ReAnchor optimizer \citep{khattab2023dspy}.
+We compared \texttt{dspy.RLM} (3.4.1), with our tools added beside \texttt{llm\_query}, against our minimal harness on the same questions (Table~\ref{tab:dspy}).
+The root chose Jev in 14 of 20 runs, at about \$0.10 a question, and the two harnesses tied at these sample sizes.
+
+\begin{table}[t]
+\centering
+\small
+\caption{\texttt{dspy.RLM} versus our minimal harness on the same questions.}
+\label{tab:dspy}
+\begin{tabular}{@{}lccr@{}}
+\toprule
+Task & \texttt{dspy.RLM} & Minimal harness & Questions \\
+\midrule
+OOLONG 131k & 0.71 & 0.68 & 12 \\
+OOLONG 1M & 0.50 & 0.50 & 4 \\
+OOLONG-Pairs & 0.73 & 0.77 & 4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Limitations}
+\label{sec:limitations}
+
+\paragraph{Small samples.}
+Most settings have 20 questions, and some have 3 or 5.
+Comparisons with the GPT-5 numbers of \citet{zhang2025recursive} are sanity checks, since the root and sub-call models differ.
+
+\paragraph{The generative baseline.}
+Haiku in the RLM runs went through the Claude Code CLI with thinking on, which made it more accurate (95.0\% against 92.0\% with thinking off) but slower and costlier, including CLI start-up per call.
+
+\paragraph{Lost turns.}
+About 18\% of root turns were lost because Sonnet~5.5 wrapped its Python in tool-call markup, at similar rates in both arms.
+This contributed to all four OOLONG runs that ran out of turns.
+
+\paragraph{Determinism and throughput.}
+Jev is not perfectly deterministic: accuracies on hundreds of items move by a few tenths of a point between runs, and fitted label weights amplify this (fits on two TREC samples gave 131k scores of 0.70 and 0.64), so we treat the calibration result as a direction.
+Under load, Jev throttled well below its documented 80 requests per second, and long passes needed retries.
+
+\paragraph{Harness compatibility.}
+Sonnet~5.5 refuses stock \texttt{dspy.RLM}'s \texttt{reasoning\_extraction} step, because its prompt asks for a step-by-step \texttt{reasoning} field.
+For our main numbers we replaced that field with a one-sentence note.
+The DSPy team has since merged a fix, and in our test stock \texttt{dspy.RLM} ran all 20 questions without a refusal.
+
+\paragraph{Cost.}
+The whole study used about \$7 of Jev and about \$113 of Claude at list price, including \$1.95 through the Anthropic API for the \texttt{dspy.RLM} runs and roughly \$2 of unlogged BrowseComp-Plus grading.
+
+%=====================================================================
+\section{Related Work}
+\label{sec:related}
+
+RLMs \citep{zhang2025recursive} build on a line of long-context scaffolds that either compact the context or manage an explicit memory \citep{packer2023memgpt}, and on agents that act through code \citep{wang2024executable,yao2022react}; RLMs differ in letting the model handle all context management through code and programmatic recursion.
+Jev was first placed inside an RLM by \citet{sancheznoseke2026jevrlm}, as a chunk filter on a needle-in-a-haystack task, with one run with and one without Jev.
+Other contemporaneous work builds tool routers on Jev, and recursive decision models that put decision models at the center and recurse without an LLM, explicitly setting aside the setting we study, where an LLM agent uses a decision model as a tool.
+Long-context decision models that read hundreds of thousands of tokens in one pass are a related direction; our InfiniteBench result is a caution there, since reading a whole book in one pass missed questions that the same model answered from the relevant 8{,}000 words.
+
+%=====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+Jev matched a generative sub-call inside an RLM from 32k to 1M tokens, and at 1M it cost half as much and ran six times faster.
+The return type matters: a distribution per item always parses, roots used the probabilities without being told to, and the probabilities let programs skip fragile answers, escalate uncertain items and correct label bias.
+Even with 1M-token windows, Sonnet and Haiku reading everything lost to the RLM at 131k and at 1M.
+The sub-call choice barely mattered at 32k, and on BrowseComp-Plus the root did best with no sub-calls at all.
+In practice: put each item in its own question; batch a few hundred items per request; use the probabilities, not just the top label; fit per-label weights when a few hundred labeled examples are available; and skip sub-calls when a string match will do.
+Keep in code whatever code can do, and send a model only the judgments a string match cannot make.
+
+\paragraph{Acknowledgements.}
+We thank Alex Zhang, Tim Kraska and Omar Khattab for RLMs, the DSPy team for \texttt{dspy.RLM}, TypeSafe for Jev, and the authors of OOLONG, BrowseComp-Plus and InfiniteBench.

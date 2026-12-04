@@ -1,0 +1,321 @@
+\documentclass{article}
+\usepackage{iclr2025_conference,times}
+\iclrfinalcopy % named authors; remove this line for an anonymous submission
+\input{math_commands.tex}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tabularx}
+
+\title{Typed Decision Sub-Calls for Recursive Language Models:\\A Controlled Paired Study with a GPT-5 Root}
+
+\author{AUTHOR NAMES TBD\\
+AFFILIATION TBD\\
+\texttt{email TBD}}
+
+\begin{document}
+\maketitle
+\lhead{Preprint. Workshop submission draft.} % must follow \maketitle, which sets "Published as a conference paper at ICLR 2025"
+
+\begin{abstract}
+Recursive language models (RLMs) handle inputs far beyond a model's context window by storing the input in a Python REPL and letting a root model write code that delegates pieces to sub-models.
+On aggregation tasks most delegated work is per-item judgment, yet it is usually served by a generative model whose answers must be parsed from text.
+A recent study proposed replacing that generative sub-call with Jev, a decision model that returns a probability for every admissible answer, and reported unchanged accuracy at lower cost with a Claude root.
+We test whether this result transfers to a different root family and to a stricter setting.
+We build an isolated RLM harness in which a GPT-5 root must invent its own decomposition, the decision-model child has no generative fallback, and all generic text helpers are blocked.
+On five paired OOLONG TREC-coarse questions at 65{,}536 tokens, the Jev arm and a GPT-5-mini arm each answered four correctly, on different questions.
+The Jev arm used 59.7\% less recorded spend (\$0.67 vs.\ \$1.67), was cheaper on four of five pairs, and made 52 child calls against 1{,}726.
+A latency decomposition shows where the savings come from: root turns were nearly identical (34 vs.\ 33), but non-root time fell from 3{,}960\,s to 76\,s.
+We also report a negative result: a pre-set confidence gate that escalated uncertain items to GPT-5-mini escalated 66\% of them.
+Finally, a paired re-analysis of the prior study's released per-question scores shows that its accuracy-parity evidence is consistent but underpowered.
+Our results support the cost direction of typed sub-calls; accuracy parity remains open.
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Long-context models often fail to use what they are given.
+Accuracy drops when the relevant span sits in the middle of the input \citep{liu2023lost}, and the usable context of many models is shorter than the advertised one \citep{hsieh2024ruler}.
+Aggregation is especially hard, because every record needs a semantic judgment and the answer needs exact arithmetic over all of them \citep{bertsch2025oolong}.
+
+Recursive language models \citep{zhang2025recursive,zhang2025rlmblog} take a different route.
+The input lives in a persistent Python REPL as a variable, never in the root model's chat history.
+The root writes code to inspect and partition it and calls sub-models on the pieces.
+On OOLONG, a common strategy is \emph{partition and map}: chunk the records, ask a sub-model to label each one, then count in code.
+The sub-model's job is classification, but it is done by text generation, so the root must parse a list of labels and any confidence about each label is lost.
+
+\citet{hochenbaum2026jev} proposed a different return type for the sub-call.
+Jev, a model released by TypeSafe, takes a state and a set of typed questions (yes/no, multiple choice, scores) and returns a probability distribution over the answers of each question, without generating text \citep{typesafe2026jev}.
+With a Claude Sonnet root and a Claude Haiku baseline, that study reported equal OOLONG accuracy at lower cost and latency.
+Two questions remain.
+Does the result hold with a different root family, whose decomposition habits may differ?
+And does it hold when the decision model is the \emph{only} child, with no generative helper the root can fall back on?
+
+We answer both with a controlled paired experiment.
+Our contributions are:
+\begin{enumerate}
+  \item An isolated RLM harness for comparing sub-call interfaces: the root receives no task-specific parser or schema, the decision-model arm cannot reach any generative model, and routing is verified on every request (\S\ref{sec:method}).
+  \item A paired comparison on OOLONG at 65{,}536 tokens with a GPT-5 root, measuring score, cost, latency and child usage per question (\S\ref{sec:results}).
+  \item A latency and token decomposition showing that savings come from the child side, not from fewer root turns (\S\ref{sec:decomp}).
+  \item A negative result for a fixed confidence gate (\S\ref{sec:gate}), and a paired re-analysis of the prior study's released scores (\S\ref{sec:prior}).
+\end{enumerate}
+
+%=====================================================================
+\section{Background and Related Work}
+\label{sec:background}
+
+\paragraph{Recursive language models.}
+An RLM is an inference-time scaffold, not a new model \citep{zhang2025recursive}.
+The root sees the question and a handle to the context, and acts by emitting code that a REPL executes, in the tradition of code-as-action agents \citep{wang2024executable} and interleaved reasoning and acting \citep{yao2022react}.
+Code can call sub-model functions, so delegation is programmable rather than fixed by the scaffold, and the answer is returned through a final-answer call.
+In the depth-1 setting we use, sub-calls are plain models, not nested RLMs.
+\citet{zhang2025recursive} report gains over direct reading and common long-context scaffolds with a GPT-5 root and GPT-5-mini sub-calls.
+The approach relates to tool use learned by the model \citep{schick2023toolformer} and to managing the context window as memory \citep{packer2023memgpt}.
+
+\paragraph{Calibration, selective prediction and cascades.}
+A classifier is calibrated if its stated confidence matches its empirical accuracy \citep{guo2017on}.
+Calibrated scores enable \emph{selective prediction}, which declines low-confidence answers \citep{geifman2017selective}; \emph{cascades}, which route only hard items to a more expensive model \citep{chen2023frugalgpt}; and \emph{prior correction}, which removes systematic label bias \citep{zhao2021calibrate}.
+A decision-model sub-call exposes these operations to the RLM root at no extra model cost.
+Table~\ref{tab:returntypes} contrasts the interfaces.
+
+\begin{table}[t]
+\centering
+\small
+\caption{What a sub-call returns, and what the root can do with it. Adapted from \citet{hochenbaum2026jev}.}
+\label{tab:returntypes}
+\begin{tabularx}{\linewidth}{@{}lXXX@{}}
+\toprule
+ & Free text (generative LM) & Label only & Distribution (decision model) \\
+\midrule
+Parsing needed & Yes; can fail or truncate & Minimal & None \\
+Per-item confidence & Only via log-probs or resampling & No & Yes \\
+Expected counts & No & No & Yes \\
+Abstention / escalation & Costly (repeat calls) & No & Yes, free \\
+Open-ended answers & Yes & No & No \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Prior evidence for decision sub-calls.}
+\citet{hochenbaum2026jev} gave a Claude Sonnet~5.5 root four typed tools backed by Jev (label distributions, yes/no probabilities, passage location and a spend meter), with code and raw results released \citep{hochenbaum2026rlmjev}.
+On OOLONG at 32k to 1M tokens, with 20 questions per length, the Jev RLM scored within a few points of an RLM using Claude Haiku~5.5, and at 1M it was reported to cost about half as much and run six times faster.
+The study also reported that roots deduplicated items before calling Jev, summed probabilities into expected counts, and that the returned probabilities supported abstention and escalation.
+Two features of that setup motivate our design.
+The Haiku baseline ran through a command-line harness with extended thinking enabled, which adds start-up and reasoning cost to every call.
+And in its 	exttt{dspy.RLM} configuration the Jev root kept a generative helper \citep{khattab2023dspy}.
+We change the root family, serve both children through the same API gateway, and remove every generative path from the decision-model arm.
+
+\paragraph{Benchmark.}
+OOLONG asks aggregate questions (most or least frequent label, relative frequencies, per-user facts) over thousands of records built from classification datasets such as TREC \citep{bertsch2025oolong}.
+Answers require labeling many records and counting exactly, which makes it a natural test for per-item sub-calls.
+
+%=====================================================================
+\section{Method}
+\label{sec:method}
+
+\subsection{Harness}
+Both arms run the same depth-1 RLM controller, derived from the reference implementation of \citet{zhang2025recursive}.
+The root is GPT-5 at medium reasoning effort with an 8{,}192-token output cap, a budget of 12 REPL iterations and at most four concurrent child requests.
+The system prompt describes the REPL, the child API and the final-answer protocol, and tells the root to choose its own partitions, questions, answer schemas, batching, verification and aggregation.
+No task-specific parser, classifier, label schema, chunk loop or counting routine is supplied, and the dataset's gold answers are used only by the scorer after the run.
+Both arms receive the same guidance on batching, the same safe introspection helpers, a \texttt{PREVIEW} function for inspecting large outputs without dumping them into the root's history, and a \texttt{RUN\_BUDGET} function that reports remaining funds.
+
+\paragraph{Arms.}
+In the \emph{mini} arm, the child is GPT-5-mini, called with text prompts through the standard generative helpers, at its default reasoning setting.
+In the \emph{Jev} arm, the child is Jev~1.14 \citep{typesafe2026jev}, called through a \texttt{jev\_query} function (and a batched variant) that forwards a root-written state and root-written typed questions.
+A compact mode returns one decision per root-supplied question identifier; a raw mode returns full distributions.
+The transport validates and forwards requests but never splits the context or creates a schema.
+
+\paragraph{Isolation.}
+In the Jev arm, all four generic text helpers (\texttt{llm\_query}, \texttt{rlm\_query} and their batched forms) raise a routing violation before any network request; we verify this with a mocked transport that fails on any HTTP call.
+A model allowlist is checked before each request and the responding model is checked after it.
+Direct network and file imports are blocked in both arms.
+There is no hidden generative fallback: the audit log records zero GPT-5-mini requests in the Jev arm.
+
+\paragraph{Budgets.}
+Each task has an independent \$3 allowance covering root and child calls, with atomic cost reservations under concurrency; the suite has a \$20 cap.
+Neither arm's budget depends on the other's spend.
+Failed or budget-limited tasks would remain in the denominator with score zero; none occurred.
+
+\subsection{Data and Metrics}
+We select five questions from the OOLONG-synth TREC-coarse validation split at 65{,}536 tokens with a fixed seed, rotating through context windows and question groups.
+This yields three counting questions and two user-level questions drawn from two context windows.
+Both arms answer the same five questions, each in a fresh REPL, with arm order alternating by question.
+We score with the OOLONG scorer and record total spend as reported by the provider, wall-clock time per question, root turns, root tokens, root request latency and child calls.
+
+\paragraph{Statistics.}
+With five pairs, we report counts and exact tests rather than means alone: a Wilson interval for accuracy, a two-sided exact sign test on per-pair cost, and medians alongside means for latency.
+Because the child model and its interface change together, the comparison is between two RLM configurations, not an isolated model swap.
+
+%=====================================================================
+\section{Results}
+\label{sec:results}
+
+All ten trajectories completed without errors, retries or budget stops.
+Table~\ref{tab:pairs} gives per-pair outcomes and Figure~\ref{fig:cost} the per-pair cost.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Paired results on OOLONG TREC-coarse at 65{,}536 tokens with a GPT-5 root in both arms. Costs are recorded USD.}
+\label{tab:pairs}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}clcccc@{}}
+\toprule
+Pair & Task (context) & Score mini / Jev & USD mini / Jev & Seconds mini / Jev & Child calls mini / Jev \\
+\midrule
+1 & Count (4) & 1 / 0 & 0.515 / 0.111 & 1948.2 / 142.9 & 1605 / 13 \\
+2 & User (3) & 0 / 1 & 0.135 / 0.184 & 203.2 / 200.3 & 12 / 10 \\
+3 & User (4) & 1 / 1 & 0.175 / 0.066 & 255.4 / 104.3 & 13 / 2 \\
+4 & Count (3) & 1 / 1 & 0.565 / 0.195 & 2287.0 / 233.7 & 96 / 18 \\
+5 & Count (4) & 1 / 1 & 0.283 / 0.119 & 333.2 / 209.4 & 0 / 9 \\
+\midrule
+Total & & 4 / 4 & 1.672 / 0.675 & mean 1005.4 / 178.1 & 1726 / 52 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/oolong-paired-cost.png}
+\caption{Recorded cost per question. An asterisk marks an incorrect answer. The Jev arm cost less on four of five pairs.}
+\label{fig:cost}
+\end{figure}
+
+\paragraph{Accuracy.}
+Both arms scored 4/5 (Wilson 95\% interval $[0.38, 0.96]$) and missed different questions: the Jev arm failed a least-frequent-label count, the mini arm a user-level question.
+With one discordant pair in each direction, the data say nothing about which arm is more accurate.
+
+\paragraph{Cost.}
+The Jev arm used \$0.675 against \$1.672, a 59.7\% reduction.
+It was cheaper on four of five pairs; the exception is pair 2, a user-level question where it was correct and the mini arm was not.
+An exact two-sided sign test on per-pair cost gives $p = 0.375$, so five pairs cannot establish the direction on their own; the size of the gap on counting questions (pairs 1 and 4, roughly 3--5$\times$) is the stronger signal.
+
+\paragraph{Latency.}
+Mean time per question was 178\,s for Jev against 1{,}005\,s for mini, but two mini runs took over 1{,}900\,s each.
+Medians were 200\,s and 333\,s, a 1.7$\times$ difference.
+
+\paragraph{Child usage.}
+The mini arm made 1{,}726 child calls, 1{,}605 of them on a single counting question (pair 1).
+On pair 5 the mini-arm root made no child calls at all and answered from its own code, which is a legitimate RLM outcome that we keep in the results.
+
+\subsection{Where the Savings Come From}
+\label{sec:decomp}
+
+Table~\ref{tab:decomp} splits each arm's totals into root and non-root parts.
+The roots behaved alike in effort: 33 and 34 root turns, and similar input token counts.
+The difference is almost entirely outside the root.
+In the mini arm, root requests account for 21\% of wall time and the remaining 3{,}960\,s is spent on child calls and REPL execution.
+In the Jev arm, root requests account for 91\% of wall time and non-root time is 76\,s in total.
+Jev requests averaged about 1.5\,s each (76\,s over 52 calls), carried many questions per request and needed no parsing loop, so the root's own reasoning became the bottleneck.
+Spend follows the same pattern where we can observe it: on pair 1, the only trajectory whose per-request costs we inspected, root requests make up 86\% of the Jev arm's \$0.111.
+Further savings for decision sub-calls would therefore have to come from the root, for example from fewer or shorter turns, not from a cheaper child.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Totals over the five questions, split into root and non-root parts. Non-root time is wall time minus root request latency, and covers child calls and REPL execution.}
+\label{tab:decomp}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Mini arm & Jev arm \\
+\midrule
+Root turns & 33 & 34 \\
+Root input tokens & 247{,}736 & 207{,}381 \\
+Root output tokens & 73{,}558 & 51{,}195 \\
+Root request time (s) & 1{,}067 & 815 \\
+Non-root time (s) & 3{,}960 & 76 \\
+Root share of wall time & 21\% & 91\% \\
+Child calls & 1{,}726 & 52 \\
+Total spend (USD) & 1.672 & 0.675 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Negative Result: A Fixed Confidence Gate}
+\label{sec:gate}
+
+Before the design above, we tried a hybrid in which Jev~1.13 labeled records and any decision with confidence below 0.85 fell through to GPT-5-mini.
+The gate was chosen in advance, as a deployed system would have to choose it.
+It fell through on 3{,}131 of 4{,}755 observed decisions (66\%), so most items still reached the generative model.
+Credit failures also interrupted 14 of 20 planned arm runs, leaving three complete pairs, so we draw no savings estimate from it.
+The lesson is that a confidence gate is only as cheap as its threshold allows: a threshold that looks reasonable before seeing data can route most traffic to the expensive model.
+Gains reported for escalation with thresholds chosen after the fact \citep{hochenbaum2026jev} should be read as upper bounds until a threshold is fixed on held-out data.
+
+%=====================================================================
+\section{How Strong Is the Prior Evidence?}
+\label{sec:prior}
+
+Our experiment is small, so it matters how much the earlier evidence adds.
+\citet{hochenbaum2026rlmjev} released per-question OOLONG scores for each arm, and the same question identifiers appear in every arm at a given length.
+We re-analyzed them as paired comparisons (Table~\ref{tab:paired}), using a 95\% percentile bootstrap (20{,}000 resamples) and a two-sided sign-flip permutation test.
+The means match the published numbers.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Our paired re-analysis of the per-question OOLONG scores released by \citet{hochenbaum2026rlmjev}. $\Delta$ is the mean score difference (first arm minus second) over $n=20$ shared questions; ``Differ'' counts questions where the arms' scores differ. All RLM arms use a Claude Sonnet~5.5 root.}
+\label{tab:paired}
+\begin{tabular}{@{}llrcrc@{}}
+\toprule
+Comparison & Length & $\Delta$ & 95\% CI & $p$ & Differ \\
+\midrule
+RLM+Jev vs.\ RLM+Haiku & 32k & $-0.04$ & $[-0.15, 0.03]$ & 1.00 & 4 \\
+ & 131k & $+0.04$ & $[-0.03, 0.14]$ & 1.00 & 4 \\
+ & 1M & $-0.05$ & $[-0.20, 0.10]$ & 1.00 & 3 \\
+RLM+Jev vs.\ Sonnet reads all & 32k & $-0.08$ & $[-0.22, 0.03]$ & 0.25 & -- \\
+ & 131k & $+0.13$ & $[-0.09, 0.35]$ & 0.33 & -- \\
+RLM+Jev vs.\ Sonnet, truncated & 1M & $+0.30$ & $[+0.10, +0.50]$ & 0.03 & 6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two sub-calls agree closely: at each length the Jev and Haiku RLMs give identical scores on 16 or 17 of 20 questions.
+This supports the claim that the sub-call matters little for accuracy, but the intervals still admit differences of 0.1--0.2 either way.
+The only RLM-over-direct-reading comparison that survives a paired test is at 1M tokens, where the direct baseline read a truncated input.
+Combined with our result, the picture is consistent across two root families (Claude and GPT-5) and four lengths: decision sub-calls cost less, and no study so far detects an accuracy difference, but none is large enough to rule one out.
+We also note that the post's quoted spend (about \$7 of Jev and \$113 of Claude) differs from the repository's \texttt{summary.json} as accessed on 29 November 2026 (\$19.15 and \$118.23), likely because the file includes later runs.
+
+%=====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{What changes when the child returns decisions.}
+The cost gap in our study is concentrated on counting questions, where a generative child is called hundreds or thousands of times.
+A typed child changes the shape of the program: the root packs many questions into a few requests and reads back numbers instead of parsing text.
+Once the child is this cheap, the root dominates both time and spend, so the next gains lie in root efficiency.
+
+\paragraph{Limitations.}
+Five pairs from two context windows are a pilot, not a test of accuracy.
+GPT-5-mini ran at its default reasoning setting, so the baseline child still reasoned before answering; a non-reasoning generative child is a natural third arm.
+The root and child interface change together, so we cannot attribute the effect to the child model alone.
+We test one length, one source dataset and one root model per study.
+Jev is a hosted model that is not fully deterministic, so exact numbers may not reproduce.
+The harness code is not yet included in our public release.
+
+\paragraph{Recommendations for evaluating sub-calls.}
+(a) Report paired per-question outcomes and intervals, not only means.
+(b) Match harness, transport and reasoning settings across arms.
+(c) Fix escalation and abstention thresholds on held-out data before reporting gains.
+(d) Report root and non-root time separately, since they respond to different interventions.
+(e) Report deduplication and repetition rates, which drive cost on benchmarks built from finite source datasets.
+
+\paragraph{Open problems.}
+Typed outputs beyond classification, such as extraction or ranking; decision models beneath nested RLMs; calibrated uncertainty for aggregates when item errors are correlated; and roots that choose between generative and decision children under a budget.
+
+%=====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We asked whether decision-model sub-calls keep their advantages with a different root family and with no generative fallback.
+In a controlled paired study with a GPT-5 root, the Jev RLM matched a GPT-5-mini RLM at 4/5 correct while spending 60\% less, making 33$\times$ fewer child calls and cutting median latency by 1.7$\times$.
+The savings come from the child side, which leaves the root as the main cost.
+A fixed confidence gate, by contrast, escalated two-thirds of items.
+Together with a paired re-analysis of earlier released data, the evidence consistently favors typed sub-calls on cost, while accuracy parity still needs a larger, pre-registered evaluation.
+
+\bibliography{ref}
+\bibliographystyle{iclr2025_conference}
+\end{document}

@@ -1,0 +1,87 @@
+% RLM + Jev architecture, drawn in the visual style of Figure 2 of zhang2025recursive.
+% REPL contents are an abridged version of the three-turn OOLONG trajectory in hochenbaum2026jev.
+\definecolor{rlmorange}{HTML}{FDDDB8}\definecolor{rlmorangeB}{HTML}{E39B3B}
+\definecolor{envgreen}{HTML}{DDF8CF}\definecolor{envgreenB}{HTML}{3E9E3E}
+\definecolor{lmfill}{HTML}{DDF5FC}\definecolor{lmB}{HTML}{4F6EF0}\definecolor{lmtext}{HTML}{2238C9}
+\definecolor{notefill}{HTML}{FFFCDB}\definecolor{noteB}{HTML}{B9B48A}
+\definecolor{respfill}{HTML}{FFDCE3}\definecolor{respB}{HTML}{DB3A55}
+\definecolor{cellfill}{HTML}{141414}\definecolor{replfill}{HTML}{2A2A2A}
+\definecolor{cfun}{HTML}{6FC3FF}\definecolor{cstr}{HTML}{FF7AB8}\definecolor{cvar}{HTML}{C8B6FF}
+\begin{figure}[t]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\sffamily,
+  tab/.style={draw=#1, line width=0.6pt, fill=white, inner sep=2pt, font=\sffamily\scriptsize},
+  lm/.style={draw=lmB, fill=lmfill, line width=0.7pt, rounded corners=1pt, text=lmtext, font=\sffamily\bfseries},
+  note/.style={draw=noteB, fill=notefill, line width=0.4pt, text width=#1, align=left, font=\sffamily\tiny, inner sep=3pt},
+  resp/.style={draw=respB, fill=respfill, line width=0.5pt, text width=#1, align=left, font=\sffamily\tiny, inner sep=3pt},
+  cell/.style={fill=cellfill, text=white, text width=8.05cm, align=left, font=\ttfamily\tiny, inner sep=3.5pt, anchor=north west},
+  arr/.style={-{Stealth[length=4pt]}, line width=0.7pt}]
+
+% ---------------- root RLM ----------------
+\draw[rlmorangeB, fill=rlmorange, line width=0.9pt] (0,0) rectangle (10,-11.7);
+\node[tab=rlmorangeB, anchor=south west, font=\sffamily\small] at (0.25,-0.18) {\textbf{RLM} (root / depth=1)};
+\node[lm, minimum width=4.8cm, minimum height=0.8cm] (root) at (5.6,-0.95) {Root LM (Claude Sonnet 5.5)};
+
+% ---------------- environment ----------------
+\draw[envgreenB, fill=envgreen, line width=0.8pt] (0.35,-2.1) rectangle (9.65,-11.4);
+\node[tab=envgreenB, anchor=south west, font=\sffamily\small, text=envgreenB!70!black] at (0.6,-2.25)
+  {\tikz[baseline=-0.6ex]{\fill[lmB!80] (0,0) rectangle (0.14,0.14);\fill[yellow!80!orange] (0.07,-0.07) rectangle (0.21,0.07);}\; Environment $\mathcal{E}$};
+
+\node[note=5.7cm, anchor=north west] (prompt) at (0.7,-2.75)
+  {In the above data, is label `location' more common, less common, or the same frequency as label `entity'?\\ \textit{[787 records: ``Date: \dots\ || User: \dots\ || Instance: \dots'']}};
+\node[tab=noteB, anchor=south west, font=\sffamily\tiny\bfseries] at (prompt.north west) {Prompt};
+
+% red dashed: the prompt never enters the root's window
+\draw[respB, dashed, line width=0.7pt, -{Stealth[length=4pt]}] (4.4,-2.75) -- (4.4,-1.35);
+\node[text=respB, font=\sffamily\bfseries\large] at (4.4,-2.02) {$\times$};
+
+% root <-> REPL
+\draw[arr] (6.9,-1.35) -- (6.9,-4.6);
+\draw[arr] (7.9,-4.6) -- (7.9,-1.35);
+
+\draw[arr] (1.9,-3.95) -- (1.9,-4.5);
+\node[font=\sffamily\tiny, anchor=west, text=lmtext] at (2.0,-4.22) {prompt loaded as variable \texttt{\textbf{context}}};
+
+% REPL cells
+\fill[replfill] (0.7,-4.6) rectangle (9.3,-11.1);
+\node[cell] at (0.8,-4.7) {\textcolor{cfun}{print}(\textcolor{cvar}{context}[:300]); \textcolor{cfun}{print}(\textcolor{cvar}{context}[-300:])\hfill\textrm{\textbf{In[1]}}};
+\node[cell] at (0.8,-5.3) {\dots\ || User: \dots\ || Instance: What is DTMF ? || \dots\\[1pt]
+  \dots\ labels: abbreviation, entity, description and abstract concept, human being, location, numeric value\hfill\textrm{\textbf{Out[1]}}};
+\node[cell] at (0.8,-6.45) {\textcolor{cvar}{qs} = [\textcolor{cvar}{l}.\textcolor{cfun}{split}(\textcolor{cstr}{"Instance: "})[1] \textbf{for} \textcolor{cvar}{l} \textbf{in} \textcolor{cvar}{context}.\textcolor{cfun}{splitlines}()]\\
+  \textcolor{cvar}{mult} = \textcolor{cfun}{Counter}(\textcolor{cvar}{qs}); \textcolor{cvar}{uniq} = \textcolor{cfun}{list}(\textcolor{cvar}{mult})\hfill\textrm{\textit{\# dedupe first}}\\
+  \textcolor{cvar}{probs} = \textcolor{cfun}{jev\_classify}(\textcolor{cvar}{uniq}, \textcolor{cvar}{labels})\hfill\textrm{\textit{\# typed sub-call}}\\
+  \textcolor{cvar}{counts} = \textcolor{cfun}{Counter}()\\
+  \textbf{for} \textcolor{cvar}{q}, \textcolor{cvar}{p} \textbf{in} \textcolor{cfun}{zip}(\textcolor{cvar}{uniq}, \textcolor{cvar}{probs}): \textcolor{cvar}{counts}[\textcolor{cfun}{argmax}(\textcolor{cvar}{p})] += \textcolor{cvar}{mult}[\textcolor{cvar}{q}]\hfill\textrm{\textbf{In[2]}}};
+\node[text=white, font=\bfseries\large] at (5.0,-8.45) {$\vdots$};
+\node[cell] at (0.8,-9.0) {\textcolor{cfun}{print}(\textcolor{cvar}{counts}.\textcolor{cfun}{most\_common}())\\ \textcolor{cvar}{FINAL} = \textcolor{cstr}{"location is less common than entity"}\hfill\textrm{\textbf{In[3]}}};
+\node[cell] at (0.8,-10.0) {entity: 183, human being: 146, abbreviation: 124, location: 98, \dots\hfill\textrm{\textbf{Out[3]}}};
+
+% ---------------- Jev sub-calls ----------------
+\foreach \y/\lab/\qs in {-4.7/1/{r1: What is DTMF ?\\ r2: Who wrote \dots ?\\ \dots\ r250: Where is \dots ?},
+                         -8.1/2/{r251: How far is \dots ?\\ r252: What does \dots\ mean ?\\ \dots\ r500: \dots ?}} {
+  \draw[rlmorangeB, fill=rlmorange, line width=0.8pt] (12.0,\y) rectangle (16.2,\y-2.95);
+  \node[tab=rlmorangeB, anchor=south, font=\sffamily\tiny\bfseries] at (14.1,\y-0.12) {Jev request (batch \lab)};
+  \node[note=3.75cm, anchor=north west] (q\lab) at (12.2,\y-0.42) {\textbf{State:} six label descriptions\\[1pt] \textbf{Questions} (multiple choice):\\ \qs};
+  \node[tab=noteB, anchor=south west, font=\sffamily\tiny\bfseries] at (q\lab.north west) {Typed questions};
+  \draw[arr] (14.1,\y-1.85) -- (14.1,\y-2.15);
+  \node[lm, minimum width=3.6cm, minimum height=0.5cm, font=\sffamily\bfseries\scriptsize] at (14.1,\y-2.48) {Jev (decision model)};
+}
+% requests out of In[2], distributions back
+\draw[arr] (9.3,-6.7) -- (12.0,-6.0);
+\draw[arr] (12.0,-6.9) -- (9.3,-7.0);
+\draw[arr] (9.3,-7.3) -- (12.0,-9.4);
+\draw[arr] (12.0,-10.3) -- (9.3,-7.55);
+\node[resp=1.95cm, anchor=north west] (d1) at (9.85,-4.75) {r1: abbreviation .97\\ r2: human being .93\\ \dots};
+\node[tab=respB, anchor=south west, font=\sffamily\tiny\bfseries] at (d1.north west) {Distributions};
+\node[resp=1.95cm, anchor=north west] (d2) at (9.75,-10.6) {r251: numeric .95\\ r252: entity .88\\ \dots};
+\node[tab=respB, anchor=south west, font=\sffamily\tiny\bfseries] at (d2.north west) {Distributions};
+
+% ---------------- final response ----------------
+\draw[arr] (5.0,-11.7) -- (5.0,-12.25);
+\node[resp=8.6cm, anchor=north west, font=\sffamily\scriptsize] (final) at (0.7,-12.45) {Label `location' is less common than label `entity'.};
+\node[tab=respB, anchor=south west, font=\sffamily\tiny\bfseries] at (final.north west) {Final Response};
+\end{tikzpicture}}
+\caption{An RLM with typed decision sub-calls, drawn in the style of Figure~2 of \citet{zhang2025recursive}. As in an RLM, the prompt is loaded as a variable in a REPL and never enters the root's context window. In place of generative \texttt{llm\_query} calls, the root's code deduplicates the records and sends batches of typed questions to Jev, which returns a probability distribution per item; counting happens in code. REPL contents are an abridged, illustrative version of a three-turn OOLONG trajectory from our transcripts.}
+\label{fig:arch}
+\end{figure}

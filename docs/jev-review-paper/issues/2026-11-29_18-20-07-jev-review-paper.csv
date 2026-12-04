@@ -1,0 +1,12 @@
+ID,Phase,Title,Description,Target_Citations,Visualization,Acceptance,Status,Verified_Citations,Notes
+R1,Research,Core reference verification,Verify arXiv IDs/metadata for RLM OOLONG BrowseComp-Plus InfiniteBench DSPy calibration cascades long-context,17,N/A,All 17 arXiv entries fetched from arXiv API and exported to ref.bib,DONE,17,Done via arxiv_registry.py; plus 4 @misc web sources from article links
+R2,Research,Replication evidence check,Verify NB6 numbers against notebook outputs cells 15-17,0,N/A,Every replication number matches notebook output,DONE,0,Verified 2026-11-29
+W1,Writing,Abstract + Introduction,Motivation; RLM; sub-call return type question; contributions,6,N/A,Contributions list matches sections; every claim cited,DONE,8,
+W2,Writing,Background,RLMs; decision models and calibration; benchmarks,0,Figure: sub-call return-type taxonomy,Each subsection cited; figure compiles,DONE,14,
+W3,Writing,The Reviewed Study,Setup; batching/addressing; root behaviour; results; probability use,3,Table: consolidated results,All numbers traceable to article; attributed to Hochenbaum,DONE,3,
+W4,Writing,Critical Assessment,Power; post-hoc thresholds; confounds; calibration; generalization; reproducibility,2,Table: threats-to-validity matrix + Wilson CI,Each threat tied to an article statement,DONE,2,
+W5,Writing,Independent Replication,NB6 setup and per-pair results; NB5 negative evidence,1,Table: per-pair; Figure: oolong-paired-cost.png,Numbers match R2; confound stated,DONE,1,
+W6,Writing,Discussion + Conclusion,When decision sub-calls help; open problems; protocol recommendations,1,N/A,No new claims beyond evidence,DONE,1,
+RF1,Refinement,Rhythm refinement,Apply latex-rhythm-refiner skill section-by-section after all W issues DONE,0,N/A,All sections refined; citations preserved; fillers removed,SKIP,0,Deferred: run latex-rhythm-refiner after author review of content
+Q1,QA,Citation audit,Run bib-check-agent verify_bib.py on ref.bib,0,N/A,No fabricated or mismatched entries,DONE,21,17 OK + 3 web URLs HTTP 200 + 1 venue fixed (InfiniteBench ACL 2024)
+Q2,QA,Compile clean,latexmk; zero undefined citations; no overfull hbox,0,N/A,Clean main.log,DONE,0,Clean: no errors; no undefined cites; no overfull
