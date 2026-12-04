@@ -6,15 +6,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This repo is a capstone project built around **Oolong**, a benchmark for evaluating long-context reasoning/aggregation in LLMs (paper: arXiv:2511.02817), and **RLM (Recursive Language Model)**, an inference-time scaffold for handling arbitrarily long context via a persistent REPL + recursive sub-LLM calls (paper: arXiv:2512.24601, see `docs/RLM_CONTEXT.md` for a full engineering spec of RLM if you're asked to implement or extend RLM behavior).
 
-This repo has been trimmed to **only the trec_coarse Oolong-synth workflow**. Oolong-real and all other Oolong-synth source datasets (agnews, imdb, multinli, etc.) have been removed — `validated_data/` now contains only `trec_coarse_validated.jsonl`.
+The Oolong side is trimmed to the **trec_coarse Oolong-synth workflow** (`validated_data/` contains only `trec_coarse_validated.jsonl`). Beyond Oolong, `notebooks/` also holds CUAD, MAUD and SNIAH+ experiments and Jev sub-call arms (see `rlm-jev/`).
 
 ## Repository layout
 
 The repo is split into two working areas plus docs:
 
-- **`oolong_benchmark/`** — everything Oolong: the data pipeline + eval code (`oolong_eval_code/`), the run notebooks (`notebooks/`), the run outputs (`results/`), and `trec_coarse_context_windows.md`.
+- **`notebooks/`** — all experiment notebooks (Oolong nb1–nb9, CUAD, SNIAH, MAUD) plus `run_nano_rlm.py`. Notebooks locate the repo root by walking up to `requirements.txt`.
+- **`oolong_benchmark/`** — the Oolong data pipeline + eval code (`oolong_eval_code/`), the run outputs (`results/`), and `trec_coarse_context_windows.md`.
+- **`rlm2/`** — RLM variant with semantic sub-call pruning (`import rlm2`); install in its own venv.
+- **`rlm-jev/`** — vendored copy of `jhochenbaum/rlm-jev` (MIT): Jev calibrated sub-call tools, experiments and results. Its `[rlm]` extra pulls PyPI `rlms`, so re-run `pip install -e ./rlm` after installing it.
 - **`rlm/`** — a clone of the RLM fork (`mehulgupta-bot/rlm`, branch `claude/rlm-v3-pruning-discussion-ls74hv`) where all RLM-architecture changes live (e.g. the pruning/telemetry work). It is **editable-installed** into `venv` (`pip install -e ./rlm`), so `import rlm` resolves to this folder — do not move or rename it or the install breaks. The pruning analysis/plan docs are in `rlm/docs/`.
-- **`docs/`** — this capstone's own docs: `RLM_CONTEXT.md` (RLM engineering brief), `RLM_PRUNING_ROADMAP.md`, `PHASE1_EXECUTION_PLAN.md`, `report.tex`, `rlm_gantt_chart.xlsx`.
+- **`docs/`** — this capstone's own docs: `RLM_CONTEXT.md` (RLM engineering brief), `RLM_PRUNING_ROADMAP.md`, `PHASE1_EXECUTION_PLAN.md`, `report.tex`, `rlm_gantt_chart.xlsx`, `paper/`, `jev-review-paper/`, `figures/` (system diagram).
+- **`report/`** — capstone report LaTeX.
 
 ## Setup
 
@@ -48,7 +52,7 @@ python oolong_benchmark/oolong_eval_code/src/eval/eval_script_batched.py --model
 ```
 Useful flags: `--batch_size N`, `--batch_by_context_window` (seed the cache with one example per context window, then batch the rest), `--max_context_len`/`--min_context_len`, `--labels`, `--reasoning_level`. Writes to `./results/...` relative to CWD — run from `oolong_benchmark/` (or pass `--results_dir`) to keep outputs under `oolong_benchmark/results/`.
 
-**Run RLM evaluation**: via a notebook under `oolong_benchmark/notebooks/`, not a CLI script. Key notebook config cell parameters: `OPENROUTER_API_KEY`, `SELECTED_MODEL` (root model), `SUBCALL_MODEL` (cheap model for sub-calls), `MAX_ITERATIONS` (default 10), `MAX_DEPTH` (default 1), `SPLIT`, `DATASET_PATH`.
+**Run RLM evaluation**: via a notebook under `notebooks/`, not a CLI script. Key notebook config cell parameters: `OPENROUTER_API_KEY`, `SELECTED_MODEL` (root model), `SUBCALL_MODEL` (cheap model for sub-calls), `MAX_ITERATIONS` (default 10), `MAX_DEPTH` (default 1), `SPLIT`, `DATASET_PATH`.
 
 Before committing changes to eval code, run `eval_script_batched.py` against a small sample to confirm it still works.
 
@@ -68,8 +72,8 @@ To add a new source dataset: add it to `constants.py`, implement a constructor i
 - `oolong_benchmark/results/synth/<model-config>/` holds output run artifacts, one directory per model/config combination.
 
 ### RLM (recursive scaffold)
-RLM is not a separate model — it's a loop wrapping a base LLM with a persistent Python REPL: the long context is loaded as a REPL variable (never inlined into the LLM's own chat history), and the LLM writes code to slice/query it, including calling `llm_query`/`llm_batch`/`rlm_query` sub-call functions from within that code. Final answers are returned via `FINAL(...)` / `FINAL_VAR(varname)` tags, not typed directly. If asked to build or modify RLM behavior, **read `RLM_CONTEXT.md` first** — it's a complete implementation spec (algorithm, REPL contract, exact system prompts per depth/model-size variant, known failure modes like `FINAL`/`FINAL_VAR` confusion, and an architecture checklist). Read it at `docs/RLM_CONTEXT.md`. The RLM code itself is the editable-installed fork in `rlm/`; current RLM evaluation lives in notebooks under `oolong_benchmark/notebooks/`, not a standalone module under `src/`.
+RLM is not a separate model — it's a loop wrapping a base LLM with a persistent Python REPL: the long context is loaded as a REPL variable (never inlined into the LLM's own chat history), and the LLM writes code to slice/query it, including calling `llm_query`/`llm_batch`/`rlm_query` sub-call functions from within that code. Final answers are returned via `FINAL(...)` / `FINAL_VAR(varname)` tags, not typed directly. If asked to build or modify RLM behavior, **read `RLM_CONTEXT.md` first** — it's a complete implementation spec (algorithm, REPL contract, exact system prompts per depth/model-size variant, known failure modes like `FINAL`/`FINAL_VAR` confusion, and an architecture checklist). Read it at `docs/RLM_CONTEXT.md`. The RLM code itself is the editable-installed fork in `rlm/`; current RLM evaluation lives in notebooks under `notebooks/`, not a standalone module under `src/`.
 
 ### Key structural facts
 - `oolong_benchmark/oolong_eval_code/` is a vendored/adapted copy of the upstream Oolong benchmark release; `docs/report.tex` and `docs/rlm_gantt_chart.xlsx` are this capstone's own paper/timeline, separate from that codebase.
-- `README.md` at the root is the original upstream Oolong project README (describes the full multi-dataset release, including Oolong-real) and is broader in scope than what's actually present in this trimmed repo — treat it as background, not as a description of this repo's current contents.
+- `README.md` at the root describes this capstone repo (layout, notebooks, setup, system diagram).
